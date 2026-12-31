@@ -25,6 +25,7 @@ resizeCanvas();
 
 let selectedCharId = null;
 let selectedStageId = STAGES[0].id;
+let selectedDiffId = 'normal';
 let gamePhase = 'select'; // select, intro, fight, paused, ko, end
 let prevPhaseBeforePause = 'fight';
 let roundNum = 1;
@@ -165,6 +166,7 @@ const touchControls = document.getElementById('touch-controls');
 const btnStart = document.getElementById('btn-start');
 const charGrid = document.getElementById('char-grid');
 const stageGrid = document.getElementById('stage-grid');
+const diffGrid = document.getElementById('diff-grid');
 const announcerBanner = document.getElementById('announcer-banner');
 const announcerText = document.getElementById('announcer-text');
 const announcerSub = document.getElementById('announcer-sub');
@@ -247,6 +249,22 @@ function buildCharSelect() {
     });
     stageGrid.appendChild(b);
   });
+
+  if (diffGrid) {
+    diffGrid.innerHTML = '';
+    DIFFICULTIES.forEach(df => {
+      const b = document.createElement('button');
+      b.className = 'stage-btn' + (df.id === selectedDiffId ? ' selected' : '');
+      b.textContent = df.name;
+      b.addEventListener('click', () => {
+        SoundFX.init(); SoundFX.block();
+        diffGrid.querySelectorAll('.stage-btn').forEach(x => x.classList.remove('selected'));
+        b.classList.add('selected');
+        selectedDiffId = df.id;
+      });
+      diffGrid.appendChild(b);
+    });
+  }
 }
 buildCharSelect();
 
@@ -329,6 +347,8 @@ function spawnFloatText(x, y, text, color) {
 }
 
 function applyDamage(attacker, defender, dmg, kb, isHeavy) {
+  const diff = DIFFICULTIES.find(d => d.id === selectedDiffId) || DIFFICULTIES[1];
+  if (attacker.isCpu) dmg = Math.max(1, Math.round(dmg * diff.dmgMult));
   const isBlocking = defender.state === 'block' || (
     defender.state === 'walk' &&
     ((defender.facing === 1 && defender.vx < 0) || (defender.facing === -1 && defender.vx > 0))
@@ -406,24 +426,25 @@ function updatePlayerInput() {
 
 function updateAI(dt) {
   if (['hurt', 'block', 'ko', 'light', 'heavy', 'super'].includes(p2.state)) return;
+  const diff = DIFFICULTIES.find(d => d.id === selectedDiffId) || DIFFICULTIES[1];
   const dist = Math.abs(p1.x - p2.x);
   p2.aiTimer -= dt;
   if (p2.aiTimer <= 0) {
-    p2.aiTimer = 0.28 + Math.random() * 0.35;
-    if (p2.sp >= 50 && dist < 240 && Math.random() < 0.45) { performAttack(p2, 'super'); return; }
-    if (dist < 115) {
+    p2.aiTimer = diff.aiCdMin + Math.random() * (diff.aiCdMax - diff.aiCdMin);
+    if (p2.sp >= 50 && dist < 260 && Math.random() < diff.superChance) { performAttack(p2, 'super'); return; }
+    if (dist < 130) {
       const r = Math.random();
-      if (r < 0.45) performAttack(p2, 'light');
-      else if (r < 0.72) performAttack(p2, 'heavy');
+      if (r < 0.48) performAttack(p2, 'light');
+      else if (r < 0.78) performAttack(p2, 'heavy');
       else p2.aiAction = 'retreat';
-    } else if (dist < 380 && p2.def.heavyType === 'projectile' && Math.random() < 0.38) {
+    } else if (dist < 420 && p2.def.heavyType === 'projectile' && Math.random() < diff.heavyChance) {
       performAttack(p2, 'heavy');
     } else {
-      p2.aiAction = Math.random() < 0.8 ? 'approach' : 'idle';
+      p2.aiAction = Math.random() < 0.82 ? 'approach' : 'idle';
     }
   }
-  if (p2.aiAction === 'approach') { p2.vx = p2.facing * p2.def.speed * 0.85; p2.state = 'walk'; }
-  else if (p2.aiAction === 'retreat') { p2.vx = -p2.facing * p2.def.speed * 0.7; p2.state = 'walk'; }
+  if (p2.aiAction === 'approach') { p2.vx = p2.facing * p2.def.speed * diff.speedMult; p2.state = 'walk'; }
+  else if (p2.aiAction === 'retreat') { p2.vx = -p2.facing * p2.def.speed * diff.speedMult * 0.8; p2.state = 'walk'; }
   else { p2.vx = 0; p2.state = 'idle'; }
 }
 
