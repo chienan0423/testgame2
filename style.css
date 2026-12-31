@@ -249,3 +249,77 @@ h1 { margin: 0; font-size: clamp(26px, 5vw, 40px); font-weight: 900; color: #4a3
   .stage-picker { margin-bottom: 10px; gap: 6px; }
   .wood-btn { padding: 8px 28px; font-size: 15px; }
 }
+
+
+/* === v11 勝利字樣美化 + 手機版排版修正 === */
+#announcer-banner {
+  position: fixed;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  z-index: 25;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+#announcer-text {
+  font-size: clamp(44px, 10vw, 76px) !important;
+  font-weight: 900 !important;
+  color: #ffe066 !important;
+  -webkit-text-fill-color: #ffe066 !important;
+  -webkit-text-stroke: 0px !important;
+  background: none !important;
+  text-shadow:
+    -3px -3px 0 #4a3525,
+     3px -3px 0 #4a3525,
+    -3px  3px 0 #4a3525,
+     3px  3px 0 #4a3525,
+     0px  6px 0 #3a2614,
+     0px 10px 18px rgba(0, 0, 0, 0.45) !important;
+  filter: none !important;
+  letter-spacing: 3px;
+  line-height: 1;
+}
+
+#announcer-sub {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 28px !important;
+  font-size: clamp(18px, 4.5vw, 26px) !important;
+  font-weight: 900 !important;
+  color: #fffdf5 !important;
+  -webkit-text-fill-color: #fffdf5 !important;
+  -webkit-text-stroke: 0px !important;
+  background: linear-gradient(135deg, #d96b43 0%, #8b3a1c 100%) !important;
+  border: 3px solid #ffe082 !important;
+  border-radius: 999px !important;
+  box-shadow: 0 5px 0 #4a3525, 0 10px 20px rgba(0, 0, 0, 0.35) !important;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.45) !important;
+  letter-spacing: 2px;
+  white-space: nowrap;
+}
+#announcer-sub:empty { display: none !important; }
+
+/* 手機與窄螢幕排版：隱藏鍵盤提示、整理功能鍵位置 */
+@media (max-width: 900px) {
+  .controls-bar {
+    display: none !important;
+  }
+  .hud-actions {
+    position: fixed !important;
+    top: auto !important;
+    bottom: 84px !important;
+    right: 50% !important;
+    transform: translateX(50%) !important;
+    gap: 8px !important;
+  }
+  .hud-fn-btn {
+    padding: 4px 10px !important;
+    font-size: 11px !important;
+  }
+}
