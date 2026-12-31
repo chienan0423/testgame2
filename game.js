@@ -425,27 +425,48 @@ function updatePlayerInput() {
 }
 
 function updateAI(dt) {
+  if (!p1 || !p2 || gamePhase !== 'fight') return;
   if (['hurt', 'block', 'ko', 'light', 'heavy', 'super'].includes(p2.state)) return;
+
   const diff = DIFFICULTIES.find(d => d.id === selectedDiffId) || DIFFICULTIES[1];
   const dist = Math.abs(p1.x - p2.x);
+  const meleeRange = (p1.def.width + p2.def.width) * 0.5 + 85; // 依放大後的體型動態計算攻擊距離
+
   p2.aiTimer -= dt;
   if (p2.aiTimer <= 0) {
     p2.aiTimer = diff.aiCdMin + Math.random() * (diff.aiCdMax - diff.aiCdMin);
-    if (p2.sp >= 50 && dist < 260 && Math.random() < diff.superChance) { performAttack(p2, 'super'); return; }
-    if (dist < 130) {
-      const r = Math.random();
-      if (r < 0.48) performAttack(p2, 'light');
-      else if (r < 0.78) performAttack(p2, 'heavy');
-      else p2.aiAction = 'retreat';
-    } else if (dist < 420 && p2.def.heavyType === 'projectile' && Math.random() < diff.heavyChance) {
-      performAttack(p2, 'heavy');
-    } else {
-      p2.aiAction = Math.random() < 0.82 ? 'approach' : 'idle';
+
+    // 1. 氣滿就有機會直接放超必殺
+    if (p2.sp >= 50 && dist < 340 && Math.random() < diff.superChance) {
+      performAttack(p2, 'super');
+      return;
     }
+    // 2. 近距離強制積極出招（輕擊或重擊）
+    if (dist <= meleeRange) {
+      const r = Math.random();
+      if (r < 0.55) performAttack(p2, 'light');
+      else if (r < 0.88) performAttack(p2, 'heavy');
+      else p2.aiAction = 'retreat';
+      return;
+    }
+    // 3. 中遠距離：遠程角色優先丟砲彈，近戰角色主動衝刺靠近
+    if (dist < 560 && p2.def.heavyType === 'projectile' && Math.random() < diff.heavyChance) {
+      performAttack(p2, 'heavy');
+      return;
+    }
+    p2.aiAction = Math.random() < 0.88 ? 'approach' : 'retreat';
   }
-  if (p2.aiAction === 'approach') { p2.vx = p2.facing * p2.def.speed * diff.speedMult; p2.state = 'walk'; }
-  else if (p2.aiAction === 'retreat') { p2.vx = -p2.facing * p2.def.speed * diff.speedMult * 0.8; p2.state = 'walk'; }
-  else { p2.vx = 0; p2.state = 'idle'; }
+
+  if (p2.aiAction === 'approach') {
+    p2.vx = p2.facing * p2.def.speed * diff.speedMult;
+    p2.state = 'walk';
+  } else if (p2.aiAction === 'retreat') {
+    p2.vx = -p2.facing * p2.def.speed * diff.speedMult * 0.75;
+    p2.state = 'walk';
+  } else {
+    p2.vx = 0;
+    p2.state = 'idle';
+  }
 }
 
 function updateFighter(f, other, dt) {
