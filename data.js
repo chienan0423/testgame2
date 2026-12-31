@@ -1,0 +1,198 @@
+const STAGES = [
+  { id: 'dojo', name: '木造道場', file: ['./images/bg_dojo.jpg', './images/bg_dojo.png'] },
+  { id: 'court', name: '黃昏籃球場', file: ['./images/bg_court.jpg', './images/bg_court.png'] },
+  { id: 'beach', name: '海濱木棧道', file: ['./images/bg_beach.jpg', './images/bg_beach.png'] }
+];
+
+const FIGHTERS = [
+  {
+    id: 'huopao',
+    name: '火炮',
+    en: 'HUOPAO',
+    style: '50歲重砲大叔｜重火力',
+    emoji: '🔥',
+    sheet: './images/huopao_sheet.png',
+    drawHeight: 195,
+    color: '#d9534f',
+    accent: '#ffae42',
+    bodyColor: '#6b7d4c',
+    skinColor: '#e8be9e',
+    width: 78,
+    height: 158,
+    speed: 250,
+    jumpPower: 640,
+    maxHp: 125,
+    lightName: '震地火炮拳',
+    heavyName: '連環煙火發射',
+    superName: '全彈開花！',
+    heavySfx: 'cannon',
+    lightDmg: 9,
+    heavyDmg: 17,
+    superDmg: 32,
+    lightRange: 105,
+    heavyType: 'projectile',
+    projColor: '#ff7043',
+    projSpeed: 540
+  },
+  {
+    id: 'apei',
+    name: '阿佩',
+    en: 'A-PEI',
+    style: '青春極速少女｜敏捷連段',
+    emoji: '🌸',
+    sheet: './images/apei_sheet.png',
+    drawHeight: 182,
+    color: '#e9649b',
+    accent: '#7ce8ff',
+    bodyColor: '#f06292',
+    skinColor: '#fde2cc',
+    width: 62,
+    height: 146,
+    speed: 370,
+    jumpPower: 710,
+    maxHp: 95,
+    lightName: '迴旋飛燕踢',
+    heavyName: '幻影彩帶連打',
+    superName: '百花繽紛掌！',
+    heavySfx: 'ribbon',
+    lightDmg: 7,
+    heavyDmg: 14,
+    superDmg: 28,
+    lightRange: 108,
+    heavyType: 'dash',
+    projColor: '#f48fb1',
+    projSpeed: 0
+  },
+  {
+    id: 'dede',
+    name: '得得',
+    en: 'DE-DE',
+    style: '8歲帥氣小霸王｜花式滑板',
+    emoji: '🛹',
+    sheet: './images/dede_sheet.png',
+    drawHeight: 155,
+    color: '#f39c12',
+    accent: '#ffe066',
+    bodyColor: '#3498db',
+    skinColor: '#fce0c5',
+    width: 56,
+    height: 118,
+    speed: 335,
+    jumpPower: 730,
+    maxHp: 92,
+    lightName: '滑板迴旋重擊',
+    heavyName: '彈弓超能彈射',
+    superName: '極限滑空衝刺！',
+    heavySfx: 'slingshot',
+    lightDmg: 8,
+    heavyDmg: 13,
+    superDmg: 29,
+    lightRange: 96,
+    heavyType: 'projectile',
+    projColor: '#ffca28',
+    projSpeed: 640
+  },
+  {
+    id: 'afan',
+    name: '阿飯',
+    en: 'A-FAN',
+    style: '8歲探險神童｜無人機科技',
+    emoji: '🤖',
+    sheet: './images/afan_sheet.png',
+    drawHeight: 155,
+    color: '#2980b9',
+    accent: '#48dbfb',
+    bodyColor: '#eef2f3',
+    skinColor: '#fde5ce',
+    width: 56,
+    height: 118,
+    speed: 295,
+    jumpPower: 660,
+    maxHp: 96,
+    lightName: '無人機雷射掃描',
+    heavyName: '電磁力場陷阱',
+    superName: '天才全彈磁暴！',
+    heavySfx: 'laser',
+    lightDmg: 7,
+    heavyDmg: 15,
+    superDmg: 30,
+    lightRange: 120,
+    heavyType: 'projectile',
+    projColor: '#00e5ff',
+    projSpeed: 490
+  }
+];
+
+const SoundFX = {
+  ctx: null,
+  buffers: {},
+  loaded: false,
+  files: {
+    swing: './sounds/swing.wav',
+    hit: './sounds/hit.wav',
+    heavyHit: './sounds/heavy_hit.wav',
+    block: './sounds/block.wav',
+    cannon: './sounds/cannon.wav',
+    ribbon: './sounds/ribbon.wav',
+    slingshot: './sounds/slingshot.wav',
+    laser: './sounds/laser.wav'
+  },
+  init() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!this.ctx && AC) this.ctx = new AC();
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx && !this.loaded) {
+      this.loaded = true;
+      Object.entries(this.files).forEach(([key, url]) => {
+        fetch(url)
+          .then(r => r.ok ? r.arrayBuffer() : null)
+          .then(buf => buf ? this.ctx.decodeAudioData(buf) : null)
+          .then(decoded => { if (decoded) this.buffers[key] = decoded; })
+          .catch(() => {});
+      });
+    }
+  },
+  playBuf(key, vol = 0.85, rateJitter = 0.06) {
+    if (!this.ctx || !this.buffers[key]) return false;
+    const src = this.ctx.createBufferSource();
+    const g = this.ctx.createGain();
+    src.buffer = this.buffers[key];
+    src.playbackRate.value = 1 + (Math.random() - 0.5) * rateJitter * 2;
+    g.gain.value = vol;
+    src.connect(g);
+    g.connect(this.ctx.destination);
+    src.start(0);
+    return true;
+  },
+  tone(freq, dur, type = 'sine', vol = 0.08, endFreq = null) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, now);
+    if (endFreq !== null) o.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    o.connect(g);
+    g.connect(this.ctx.destination);
+    o.start(now);
+    o.stop(now + dur);
+  },
+  swing() { if (!this.playBuf('swing', 0.72, 0.08)) this.tone(300, 0.08, 'triangle', 0.06, 140); },
+  hit() { if (!this.playBuf('hit', 0.85, 0.08)) this.tone(180, 0.1, 'square', 0.09, 60); },
+  heavyHit() { if (!this.playBuf('heavyHit', 0.92, 0.05)) this.tone(140, 0.18, 'sawtooth', 0.12, 42); },
+  block() { if (!this.playBuf('block', 0.75, 0.05)) this.tone(520, 0.07, 'triangle', 0.07, 320); },
+  special(key) {
+    if (!this.playBuf(key, 0.9, 0.04)) this.tone(440, 0.18, 'sawtooth', 0.09, 880);
+  },
+  jump() { this.tone(240, 0.12, 'sine', 0.06, 520); },
+  superMove(key) {
+    this.playBuf(key || 'heavyHit', 0.95, 0.02);
+    this.tone(440, 0.18, 'sawtooth', 0.07, 880);
+  },
+  ko() {
+    this.playBuf('heavyHit', 1.0, 0.01);
+    this.tone(220, 0.35, 'sawtooth', 0.1, 55);
+  }
+};

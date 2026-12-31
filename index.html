@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>家庭大亂鬥：1v1 格鬥賽 v2</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="hud-layer" class="hidden">
+      <div class="hud-top">
+        <div class="fighter-hud left">
+          <div class="hud-name-row">
+            <span id="p1-name" class="fighter-name">火炮</span>
+            <span id="p1-rounds" class="round-dots"></span>
+          </div>
+          <div class="bar-bg hp-bg">
+            <div id="p1-hp-lag" class="bar-fill hp-lag"></div>
+            <div id="p1-hp-bar" class="bar-fill hp-fill p1-hp"></div>
+          </div>
+          <div class="bar-bg sp-bg">
+            <div id="p1-sp-bar" class="bar-fill sp-fill"></div>
+          </div>
+          <div class="hud-sp-label">SP <span id="p1-sp-text">0%</span></div>
+        </div>
+
+        <div class="hud-center">
+          <div id="round-label">ROUND 1</div>
+          <div id="timer-box">99</div>
+        </div>
+
+        <div class="fighter-hud right">
+          <div class="hud-name-row">
+            <span id="p2-rounds" class="round-dots"></span>
+            <span id="p2-name" class="fighter-name">阿佩</span>
+          </div>
+          <div class="bar-bg hp-bg">
+            <div id="p2-hp-lag" class="bar-fill hp-lag"></div>
+            <div id="p2-hp-bar" class="bar-fill hp-fill p2-hp"></div>
+          </div>
+          <div class="bar-bg sp-bg">
+            <div id="p2-sp-bar" class="bar-fill sp-fill"></div>
+          </div>
+          <div class="hud-sp-label">SP <span id="p2-sp-text">0%</span></div>
+        </div>
+      </div>
+
+      <div id="announcer-banner" class="hidden">
+        <div id="announcer-text">FIGHT!</div>
+        <div id="announcer-sub"></div>
+      </div>
+
+      <div class="controls-bar">
+        <span><strong>移動：</strong>A / D（往後拉防禦）</span>
+        <span><strong>跳躍：</strong>W</span>
+        <span><strong>輕擊：</strong>J</span>
+        <span><strong>重擊：</strong>K</span>
+        <span><strong>超必殺（SP≥50%）：</strong>L</span>
+      </div>
+    </div>
+
+    <div id="touch-controls" class="hidden">
+      <div class="touch-dpad">
+        <button data-key="ArrowLeft" class="touch-btn">◀</button>
+        <button data-key="ArrowUp" class="touch-btn">▲</button>
+        <button data-key="ArrowRight" class="touch-btn">▶</button>
+      </div>
+      <div class="touch-actions">
+        <button data-key="KeyL" class="touch-btn sp-btn">SP<small>必殺</small></button>
+        <button data-key="KeyK" class="touch-btn heavy-btn">K<small>重擊</small></button>
+        <button data-key="KeyJ" class="touch-btn light-btn">J<small>輕擊</small></button>
+      </div>
+    </div>
+
+    <div id="select-screen" class="overlay">
+      <div class="parchment-panel select-panel">
+        <div class="badge">1v1 手繪格鬥賽・三戰兩勝・v2 音效與場地版</div>
+        <h1>家庭大亂鬥</h1>
+        <p class="subtitle">選擇參戰角色與對戰場地，電腦將隨機從其他三位挑選對手！</p>
+
+        <div id="char-grid" class="char-grid"></div>
+
+        <div class="stage-picker">
+          <span class="stage-label">對戰場地：</span>
+          <div id="stage-grid" class="stage-grid"></div>
+        </div>
+
+        <button id="btn-start" class="wood-btn" disabled>開始對戰</button>
+      </div>
+    </div>
+
+    <div id="end-screen" class="overlay hidden">
+      <div class="parchment-panel end-panel">
+        <h2 id="end-title">K.O. 你贏了！</h2>
+        <p id="end-subtitle"></p>
+        <div class="end-buttons">
+          <button id="btn-rematch" class="wood-btn">再戰一場</button>
+          <button id="btn-reselect" class="wood-btn secondary-btn">重新選角</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

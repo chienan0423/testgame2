@@ -1,0 +1,529 @@
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const VIEW_W = 1200;
+const VIEW_H = 675;
+const GROUND_Y = 565;
+const GRAVITY = 1850;
+const STAGE_LEFT = 80;
+const STAGE_RIGHT = 1120;
+
+let scaleFactor = 1, offsetX = 0, offsetY = 0;
+
+function resizeCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cw = window.innerWidth, ch = window.innerHeight;
+  canvas.width = cw * dpr;
+  canvas.height = ch * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  scaleFactor = Math.min(cw / VIEW_W, ch / VIEW_H);
+  offsetX = (cw - VIEW_W * scaleFactor) * 0.5;
+  offsetY = (ch - VIEW_H * scaleFactor) * 0.5;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+let selectedCharId = null;
+let selectedStageId = STAGES[0].id;
+let gamePhase = 'select';
+let roundNum = 1;
+let roundTimer = 99;
+let phaseTimer = 0;
+let shakeTimer = 0, shakePower = 0;
+let hitstopTimer = 0;
+let p1Wins = 0, p2Wins = 0;
+let p1 = null, p2 = null;
+let projectiles = [];
+let particles = [];
+let time = 0;
+
+// 載入角色透明圖檔與 3 張對戰背景圖
+const CHAR_SHEETS = {};
+const STAGE_IMGS = {};
+
+function preloadAssets() {
+  FIGHTERS.forEach(f => {
+    const img = new Image();
+    img.onload = () => { CHAR_SHEETS[f.id] = img; };
+    img.onerror = () => {};
+    img.src = f.sheet;
+  });
+
+  STAGES.forEach(st => {
+    const tryLoad = (idx) => {
+      if (idx >= st.file.length) return;
+      const img = new Image();
+      img.onload = () => { STAGE_IMGS[st.id] = img; };
+      img.onerror = () => tryLoad(idx + 1);
+      img.src = st.file[idx];
+    };
+    tryLoad(0);
+  });
+}
+preloadAssets();
+
+function drawFighterSheet(sheet, state, drawHeight) {
+  const cols = 3, rows = 2;
+  const fw = sheet.width / cols;
+  const fh = sheet.height / rows;
+  let idx = 0;
+  if (state === 'idle' || state === 'block') idx = 0;
+  else if (state === 'walk' || state === 'jump') idx = 1;
+  else if (state === 'light') idx = 2;
+  else if (state === 'heavy') idx = 3;
+  else if (state === 'super') idx = 4;
+  else if (state === 'hurt' || state === 'ko') idx = 5;
+
+  const col = idx % cols;
+  const row = Math.floor(idx / cols);
+  const sx = col * fw;
+  const sy = row * fh;
+  const dw = (fw / fh) * drawHeight;
+  ctx.drawImage(sheet, sx, sy, fw, fh, -dw * 0.5, -drawHeight + 16, dw, drawHeight);
+}
+
+const keys = {};
+const justPressed = {};
+window.addEventListener('keydown', (e) => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  if (!keys[e.code]) justPressed[e.code] = true;
+  keys[e.code] = true;
+});
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+document.querySelectorAll('.touch-btn').forEach(btn => {
+  const code = btn.getAttribute('data-key');
+  const down = (e) => { e.preventDefault(); SoundFX.init(); if (!keys[code]) justPressed[code] = true; keys[code] = true; };
+  const up = (e) => { e.preventDefault(); keys[code] = false; };
+  btn.addEventListener('touchstart', down, { passive: false });
+  btn.addEventListener('touchend', up, { passive: false });
+  btn.addEventListener('mousedown', down);
+  btn.addEventListener('mouseup', up);
+});
+
+const selectScreen = document.getElementById('select-screen');
+const endScreen = document.getElementById('end-screen');
+const hudLayer = document.getElementById('hud-layer');
+const touchControls = document.getElementById('touch-controls');
+const btnStart = document.getElementById('btn-start');
+const charGrid = document.getElementById('char-grid');
+const stageGrid = document.getElementById('stage-grid');
+const announcerBanner = document.getElementById('announcer-banner');
+const announcerText = document.getElementById('announcer-text');
+const announcerSub = document.getElementById('announcer-sub');
+
+function buildCharSelect() {
+  charGrid.innerHTML = '';
+  FIGHTERS.forEach(f => {
+    const card = document.createElement('div');
+    card.className = 'char-card';
+    card.innerHTML = `
+      <div class="char-avatar" style="background:${f.color}22;">${f.emoji}</div>
+      <div class="char-title">${f.name}</div>
+      <div class="char-style">${f.style}</div>
+      <div class="char-moves">
+        <div>輕：${f.lightName}</div>
+        <div>重：${f.heavyName}</div>
+        <div>必：${f.superName}</div>
+      </div>
+    `;
+    card.addEventListener('click', () => {
+      SoundFX.init(); SoundFX.block();
+      document.querySelectorAll('.char-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      selectedCharId = f.id;
+      btnStart.disabled = false;
+    });
+    charGrid.appendChild(card);
+  });
+
+  stageGrid.innerHTML = '';
+  STAGES.forEach((st, idx) => {
+    const b = document.createElement('button');
+    b.className = 'stage-btn' + (idx === 0 ? ' selected' : '');
+    b.textContent = st.name;
+    b.addEventListener('click', () => {
+      SoundFX.init(); SoundFX.block();
+      document.querySelectorAll('.stage-btn').forEach(x => x.classList.remove('selected'));
+      b.classList.add('selected');
+      selectedStageId = st.id;
+    });
+    stageGrid.appendChild(b);
+  });
+}
+buildCharSelect();
+
+function showAnnounce(main, sub = '', duration = 1.2) {
+  announcerText.textContent = main;
+  announcerSub.textContent = sub;
+  announcerBanner.classList.remove('hidden');
+  if (duration > 0) {
+    setTimeout(() => {
+      if (announcerText.textContent === main) announcerBanner.classList.add('hidden');
+    }, duration * 1000);
+  }
+}
+
+function createFighter(def, x, facing, isCpu) {
+  return {
+    def, isCpu, x, y: GROUND_Y, vx: 0, vy: 0, facing,
+    hp: def.maxHp, maxHp: def.maxHp, sp: 25,
+    state: 'idle', stateTimer: 0, hitDone: false, flashTimer: 0,
+    aiTimer: 0.4, aiAction: 'approach'
+  };
+}
+
+function startMatch() {
+  const p1Def = FIGHTERS.find(f => f.id === selectedCharId) || FIGHTERS[0];
+  const others = FIGHTERS.filter(f => f.id !== p1Def.id);
+  const p2Def = others[Math.floor(Math.random() * others.length)];
+
+  p1Wins = 0; p2Wins = 0; roundNum = 1;
+  p1 = createFighter(p1Def, 310, 1, false);
+  p2 = createFighter(p2Def, 890, -1, true);
+
+  document.getElementById('p1-name').textContent = `${p1Def.emoji} ${p1Def.name}`;
+  document.getElementById('p2-name').textContent = `${p2Def.name} ${p2Def.emoji}`;
+
+  selectScreen.classList.add('hidden');
+  endScreen.classList.add('hidden');
+  hudLayer.classList.remove('hidden');
+  if ('ontouchstart' in window || window.innerWidth < 900) touchControls.classList.remove('hidden');
+
+  startRound();
+}
+
+function startRound() {
+  p1.x = 310; p1.y = GROUND_Y; p1.vx = 0; p1.vy = 0; p1.facing = 1; p1.hp = p1.maxHp; p1.state = 'idle'; p1.stateTimer = 0;
+  p2.x = 890; p2.y = GROUND_Y; p2.vx = 0; p2.vy = 0; p2.facing = -1; p2.hp = p2.maxHp; p2.state = 'idle'; p2.stateTimer = 0;
+  projectiles = []; particles = []; roundTimer = 99;
+  gamePhase = 'intro'; phaseTimer = 1.6;
+  document.getElementById('round-label').textContent = `ROUND ${roundNum}`;
+  updateHUD();
+  showAnnounce(`ROUND ${roundNum}`, `${p1.def.name} VS ${p2.def.name}`, 1.0);
+  setTimeout(() => { if (gamePhase === 'intro') showAnnounce('FIGHT!', '', 0.7); }, 950);
+}
+
+btnStart.addEventListener('click', () => { SoundFX.init(); startMatch(); });
+document.getElementById('btn-rematch').addEventListener('click', () => { SoundFX.init(); startMatch(); });
+document.getElementById('btn-reselect').addEventListener('click', () => {
+  endScreen.classList.add('hidden');
+  hudLayer.classList.add('hidden');
+  touchControls.classList.add('hidden');
+  selectScreen.classList.remove('hidden');
+  gamePhase = 'select';
+});
+
+function spawnSpark(x, y, color, count = 10) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 120 + Math.random() * 280;
+    particles.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 60, life: 0.35 + Math.random() * 0.15, maxLife: 0.5, size: 5 + Math.random() * 6, color });
+  }
+}
+
+function spawnFloatText(x, y, text, color) {
+  particles.push({ type: 'text', x, y, vx: 0, vy: -90, life: 0.75, maxLife: 0.75, text, color });
+}
+
+function applyDamage(attacker, defender, dmg, kb, isHeavy) {
+  const isBlocking = defender.state === 'block' || (
+    defender.state === 'walk' &&
+    ((defender.facing === 1 && defender.vx < 0) || (defender.facing === -1 && defender.vx > 0))
+  );
+
+  if (isBlocking && defender.y >= GROUND_Y - 5) {
+    const chip = Math.max(1, Math.round(dmg * 0.2));
+    defender.hp = Math.max(0, defender.hp - chip);
+    defender.vx = attacker.facing * kb * 0.45;
+    defender.state = 'block'; defender.stateTimer = 0.2;
+    attacker.sp = Math.min(100, attacker.sp + 6);
+    defender.sp = Math.min(100, defender.sp + 8);
+    SoundFX.block();
+    spawnSpark(defender.x - defender.facing * 24, defender.y - 75, '#fff', 6);
+    spawnFloatText(defender.x, defender.y - defender.def.height - 15, '防禦!', '#7ce8ff');
+  } else {
+    defender.hp = Math.max(0, defender.hp - dmg);
+    defender.vx = attacker.facing * kb;
+    if (isHeavy) defender.vy = -340;
+    defender.state = 'hurt'; defender.stateTimer = isHeavy ? 0.42 : 0.26; defender.flashTimer = 0.14;
+    attacker.sp = Math.min(100, attacker.sp + (isHeavy ? 15 : 10));
+    defender.sp = Math.min(100, defender.sp + 12);
+    hitstopTimer = isHeavy ? 0.065 : 0.035;
+    shakePower = isHeavy ? 10 : 5; shakeTimer = 0.14;
+    if (isHeavy) SoundFX.heavyHit(); else SoundFX.hit();
+    spawnSpark(defender.x, defender.y - 70, attacker.def.accent, isHeavy ? 16 : 9);
+    spawnFloatText(defender.x, defender.y - defender.def.height - 18, `-${dmg}`, isHeavy ? '#ffe066' : '#ff8a80');
+  }
+
+  if (defender.hp <= 0) {
+    defender.state = 'ko'; defender.vy = -420; defender.vx = attacker.facing * 260;
+    gamePhase = 'ko'; phaseTimer = 2.0; SoundFX.ko();
+    showAnnounce('K.O.!', `${attacker.def.name} 獲勝！`, 1.8);
+    if (attacker === p1) p1Wins++; else p2Wins++;
+  }
+}
+
+function performAttack(f, type) {
+  if (['hurt', 'block', 'ko', 'light', 'heavy', 'super'].includes(f.state)) return;
+  f.hitDone = false;
+  if (type === 'light') {
+    f.state = 'light'; f.stateTimer = 0.25; f.vx = f.facing * 90; SoundFX.swing();
+  } else if (type === 'heavy') {
+    f.state = 'heavy'; f.stateTimer = 0.38; SoundFX.special(f.def.heavySfx);
+    if (f.def.heavyType === 'dash') f.vx = f.facing * 480;
+  } else if (type === 'super' && f.sp >= 50) {
+    f.sp -= 50; f.state = 'super'; f.stateTimer = 0.52; f.vx = f.facing * 320;
+    SoundFX.superMove(f.def.heavySfx);
+    showAnnounce(f.def.superName, `${f.def.name} 超必殺`, 0.9);
+    spawnSpark(f.x, f.y - 80, f.def.accent, 22);
+  }
+}
+
+function updatePlayerInput() {
+  let mx = 0;
+  if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+
+  if (!['hurt', 'block', 'ko', 'light', 'heavy', 'super'].includes(p1.state)) {
+    p1.vx = mx * p1.def.speed;
+    if (p1.y >= GROUND_Y) p1.state = mx !== 0 ? 'walk' : 'idle';
+  }
+  if ((justPressed['KeyW'] || justPressed['ArrowUp']) && p1.y >= GROUND_Y && !['hurt', 'light', 'heavy', 'super'].includes(p1.state)) {
+    p1.vy = -p1.def.jumpPower; p1.state = 'jump'; SoundFX.jump();
+  }
+  if (justPressed['KeyJ']) performAttack(p1, 'light');
+  if (justPressed['KeyK']) performAttack(p1, 'heavy');
+  if (justPressed['KeyL']) performAttack(p1, 'super');
+}
+
+function updateAI(dt) {
+  if (['hurt', 'block', 'ko', 'light', 'heavy', 'super'].includes(p2.state)) return;
+  const dist = Math.abs(p1.x - p2.x);
+  p2.aiTimer -= dt;
+  if (p2.aiTimer <= 0) {
+    p2.aiTimer = 0.28 + Math.random() * 0.35;
+    if (p2.sp >= 50 && dist < 240 && Math.random() < 0.45) { performAttack(p2, 'super'); return; }
+    if (dist < 115) {
+      const r = Math.random();
+      if (r < 0.45) performAttack(p2, 'light');
+      else if (r < 0.72) performAttack(p2, 'heavy');
+      else p2.aiAction = 'retreat';
+    } else if (dist < 380 && p2.def.heavyType === 'projectile' && Math.random() < 0.38) {
+      performAttack(p2, 'heavy');
+    } else {
+      p2.aiAction = Math.random() < 0.8 ? 'approach' : 'idle';
+    }
+  }
+  if (p2.aiAction === 'approach') { p2.vx = p2.facing * p2.def.speed * 0.85; p2.state = 'walk'; }
+  else if (p2.aiAction === 'retreat') { p2.vx = -p2.facing * p2.def.speed * 0.7; p2.state = 'walk'; }
+  else { p2.vx = 0; p2.state = 'idle'; }
+}
+
+function updateFighter(f, other, dt) {
+  if (f.flashTimer > 0) f.flashTimer -= dt;
+  if (['idle', 'walk'].includes(f.state)) f.facing = other.x >= f.x ? 1 : -1;
+
+  if (f.stateTimer > 0) {
+    f.stateTimer -= dt;
+    if (f.state === 'light' && !f.hitDone && f.stateTimer < 0.16) {
+      f.hitDone = true;
+      const dx = (other.x - f.x) * f.facing;
+      if (dx > -10 && dx < f.def.lightRange && Math.abs(other.y - f.y) < 110) applyDamage(f, other, f.def.lightDmg, 180, false);
+    }
+    if (f.state === 'heavy' && !f.hitDone && f.stateTimer < 0.24) {
+      f.hitDone = true;
+      if (f.def.heavyType === 'projectile') {
+        projectiles.push({ owner: f, x: f.x + f.facing * 45, y: f.y - 78, vx: f.facing * f.def.projSpeed, dmg: f.def.heavyDmg, color: f.def.projColor, radius: 16 });
+      } else {
+        const dx = (other.x - f.x) * f.facing;
+        if (dx > -15 && dx < 145 && Math.abs(other.y - f.y) < 120) applyDamage(f, other, f.def.heavyDmg, 280, true);
+      }
+    }
+    if (f.state === 'super' && !f.hitDone && f.stateTimer < 0.32) {
+      f.hitDone = true;
+      const dx = (other.x - f.x) * f.facing;
+      if (dx > -40 && dx < 280) applyDamage(f, other, f.def.superDmg, 420, true);
+      else projectiles.push({ owner: f, x: f.x + f.facing * 50, y: f.y - 80, vx: f.facing * 720, dmg: f.def.superDmg, color: f.def.accent, radius: 28 });
+    }
+    if (f.stateTimer <= 0 && f.state !== 'ko') { f.state = 'idle'; f.vx = 0; }
+  }
+
+  f.x += f.vx * dt; f.y += f.vy * dt;
+  if (f.y < GROUND_Y) f.vy += GRAVITY * dt;
+  else { f.y = GROUND_Y; f.vy = 0; if (f.state === 'jump') f.state = 'idle'; }
+  if (['hurt', 'block', 'light', 'heavy', 'ko'].includes(f.state)) f.vx *= Math.pow(0.08, dt);
+  f.x = Math.max(STAGE_LEFT, Math.min(STAGE_RIGHT, f.x));
+}
+
+function update(dt) {
+  time += dt;
+  if (shakeTimer > 0) shakeTimer -= dt;
+  if (hitstopTimer > 0) { hitstopTimer -= dt; return; }
+
+  if (gamePhase === 'intro') {
+    phaseTimer -= dt;
+    if (phaseTimer <= 0) gamePhase = 'fight';
+  } else if (gamePhase === 'fight') {
+    roundTimer -= dt;
+    if (roundTimer <= 0) {
+      roundTimer = 0;
+      const winner = p1.hp >= p2.hp ? p1 : p2;
+      if (winner === p1) p1Wins++; else p2Wins++;
+      gamePhase = 'ko'; phaseTimer = 1.8;
+      showAnnounce('TIME OVER', `${winner.def.name} 獲勝！`, 1.6);
+    }
+    updatePlayerInput();
+    updateAI(dt);
+    updateFighter(p1, p2, dt);
+    updateFighter(p2, p1, dt);
+
+    const minDist = (p1.def.width + p2.def.width) * 0.48;
+    const dist = Math.abs(p2.x - p1.x);
+    if (dist < minDist && Math.abs(p1.y - p2.y) < 90) {
+      const push = (minDist - dist) * 0.5;
+      if (p1.x <= p2.x) { p1.x -= push; p2.x += push; } else { p1.x += push; p2.x -= push; }
+    }
+  } else if (gamePhase === 'ko') {
+    updateFighter(p1, p2, dt); updateFighter(p2, p1, dt);
+    phaseTimer -= dt;
+    if (phaseTimer <= 0) {
+      if (p1Wins >= 2 || p2Wins >= 2) {
+        gamePhase = 'end';
+        const won = p1Wins >= 2;
+        document.getElementById('end-title').textContent = won ? '🎉 恭喜勝利！' : '💥 再接再厲！';
+        document.getElementById('end-subtitle').textContent = `${p1.def.name} ${p1Wins} : ${p2Wins} ${p2.def.name}`;
+        endScreen.classList.remove('hidden');
+      } else { roundNum++; startRound(); }
+    }
+  }
+
+  projectiles.forEach(pr => {
+    pr.x += pr.vx * dt;
+    const target = pr.owner === p1 ? p2 : p1;
+    if (Math.abs(pr.x - target.x) < target.def.width * 0.55 && Math.abs(pr.y - (target.y - 70)) < 75 && gamePhase === 'fight') {
+      applyDamage(pr.owner, target, pr.dmg, 240, pr.radius > 20);
+      pr.dead = true;
+    }
+    if (pr.x < 0 || pr.x > VIEW_W) pr.dead = true;
+  });
+  projectiles = projectiles.filter(p => !p.dead);
+
+  particles.forEach(pt => {
+    pt.life -= dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+    if (pt.type !== 'text') pt.vy += 400 * dt;
+  });
+  particles = particles.filter(pt => pt.life > 0);
+
+  for (const k in justPressed) justPressed[k] = false;
+  if (p1 && p2) updateHUD();
+}
+
+function updateHUD() {
+  const p1Pct = Math.max(0, (p1.hp / p1.maxHp) * 100);
+  const p2Pct = Math.max(0, (p2.hp / p2.maxHp) * 100);
+  document.getElementById('p1-hp-bar').style.width = `${p1Pct}%`;
+  document.getElementById('p1-hp-lag').style.width = `${p1Pct}%`;
+  document.getElementById('p2-hp-bar').style.width = `${p2Pct}%`;
+  document.getElementById('p2-hp-lag').style.width = `${p2Pct}%`;
+  document.getElementById('p1-sp-bar').style.width = `${p1.sp}%`;
+  document.getElementById('p2-sp-bar').style.width = `${p2.sp}%`;
+  document.getElementById('p1-sp-text').textContent = `${Math.floor(p1.sp)}%`;
+  document.getElementById('p2-sp-text').textContent = `${Math.floor(p2.sp)}%`;
+  document.getElementById('timer-box').textContent = String(Math.ceil(roundTimer)).padStart(2, '0');
+  const renderDots = (id, wins) => {
+    document.getElementById(id).innerHTML = `<span class="round-dot ${wins >= 1 ? 'won' : ''}"></span><span class="round-dot ${wins >= 2 ? 'won' : ''}"></span>`;
+  };
+  renderDots('p1-rounds', p1Wins); renderDots('p2-rounds', p2Wins);
+}
+
+function drawArena() {
+  const bgImg = STAGE_IMGS[selectedStageId];
+  if (bgImg) {
+    ctx.drawImage(bgImg, 0, 0, bgImg.width, bgImg.height, 0, 0, VIEW_W, VIEW_H);
+    return;
+  }
+  const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  sky.addColorStop(0, '#cfe8f3'); sky.addColorStop(0.6, '#f8eed2'); sky.addColorStop(1, '#efd9b0');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  const floor = ctx.createLinearGradient(0, 490, 0, VIEW_H);
+  floor.addColorStop(0, '#e5c994'); floor.addColorStop(1, '#b68c52');
+  ctx.fillStyle = floor; ctx.fillRect(0, 490, VIEW_W, VIEW_H - 490);
+  ctx.strokeStyle = '#6b4c35'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(0, 490); ctx.lineTo(VIEW_W, 490); ctx.stroke();
+}
+
+function drawFighter(f) {
+  ctx.save();
+  const sScale = Math.max(0.5, 1 - (GROUND_Y - f.y) / 380);
+  ctx.fillStyle = 'rgba(58, 42, 26, 0.28)';
+  ctx.beginPath(); ctx.ellipse(f.x, GROUND_Y + 6, f.def.width * 0.68 * sScale, 14 * sScale, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.translate(f.x, f.y);
+  ctx.scale(f.facing, 1);
+
+  const bob = f.state === 'idle' ? Math.sin(time * 5) * 3 : (f.state === 'walk' ? -Math.abs(Math.sin(time * 14)) * 7 : 0);
+  ctx.translate(0, bob);
+  if (f.state === 'ko') ctx.rotate(-Math.PI / 2.3);
+  else if (f.state === 'hurt') ctx.rotate(-0.14);
+
+  const sheet = CHAR_SHEETS[f.def.id];
+  if (sheet) {
+    if (f.flashTimer > 0) ctx.filter = 'brightness(1.8)';
+    drawFighterSheet(sheet, f.state, f.def.drawHeight || 175);
+    ctx.filter = 'none';
+  } else {
+    const w = f.def.width, h = f.def.height;
+    ctx.fillStyle = f.flashTimer > 0 ? '#ffffff' : f.def.bodyColor;
+    ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.roundRect(-w * 0.42, -h * 0.68, w * 0.84, h * 0.56, 16); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = f.flashTimer > 0 ? '#ffffff' : f.def.skinColor;
+    ctx.beginPath(); ctx.arc(0, -h * 0.82, w * 0.36, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#3d2c1e'; ctx.beginPath(); ctx.arc(w * 0.14, -h * 0.84, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `${Math.round(w * 0.48)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(f.def.emoji, 0, -h * 1.15);
+  }
+
+  if (f.state === 'light' || f.state === 'heavy' || f.state === 'super') {
+    ctx.strokeStyle = f.state === 'super' ? f.def.accent : '#ffe066';
+    ctx.lineWidth = f.state === 'super' ? 14 : 8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(f.def.width * 0.5, -f.def.height * 0.48, f.state === 'super' ? 105 : 68, -1.1, 0.7); ctx.stroke();
+  }
+  if (f.state === 'block') {
+    ctx.strokeStyle = '#7ce8ff'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(f.def.width * 0.35, -f.def.height * 0.5, 58, -1.2, 1.2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function render() {
+  const cw = window.innerWidth, ch = window.innerHeight;
+  ctx.clearRect(0, 0, cw, ch);
+  ctx.save(); ctx.translate(offsetX, offsetY); ctx.scale(scaleFactor, scaleFactor);
+  ctx.beginPath(); ctx.rect(0, 0, VIEW_W, VIEW_H); ctx.clip();
+  if (shakeTimer > 0) ctx.translate((Math.random() - 0.5) * shakePower * 2, (Math.random() - 0.5) * shakePower * 2);
+  drawArena();
+  if (p1) drawFighter(p1);
+  if (p2) drawFighter(p2);
+  projectiles.forEach(pr => {
+    ctx.save(); ctx.fillStyle = pr.color; ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+  });
+  particles.forEach(pt => {
+    ctx.save(); ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+    if (pt.type === 'text') {
+      ctx.font = '900 28px "Noto Sans TC"'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#4a3525';
+      ctx.strokeText(pt.text, pt.x, pt.y); ctx.fillStyle = pt.color; ctx.fillText(pt.text, pt.x, pt.y);
+    } else {
+      ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now; update(dt); render(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
