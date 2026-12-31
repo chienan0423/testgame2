@@ -5,16 +5,16 @@ const DIFFICULTIES = [
 ];
 
 const STAGES = [
-  { id: 'site',      name: '工地',         bossId: 'huopao', file: ['./images/bg_site.jpg', './images/bg_site.png'],           theme: ['#546e7a', '#ff8a65', '#cfd8dc', '#78909c', '#37474f'] },
-  { id: 'sakura',    name: '櫻花樹下',     bossId: 'apei',   file: ['./images/bg_sakura.jpg', './images/bg_sakura.png'],       theme: ['#f8bbd0', '#fce4ec', '#fff8e1', '#e6b8a2', '#b07d62'] },
-  { id: 'lego',      name: '樂高積木背景', bossId: 'dede',   file: ['./images/bg_lego.jpg', './images/bg_lego.png'],           theme: ['#4fc3f7', '#fff59d', '#ff8a65', '#ffd54f', '#f57c00'] },
-  { id: 'park',      name: '公園',         bossId: 'afan',   file: ['./images/bg_park.jpg', './images/bg_park.png'],           theme: ['#81d4fa', '#c8e6c9', '#fff9c4', '#8bc34a', '#558b2f'] },
-  { id: 'floor',     name: '家裡地板上',   bossId: 'pudin',  file: ['./images/bg_floor.jpg', './images/bg_floor.png'],       theme: ['#fff3e0', '#ffe0b2', '#f5e6cc', '#deb887', '#a67b5b'] },
-  { id: 'bookstore', name: '書局',         bossId: 'shufen', file: ['./images/bg_bookstore.jpg', './images/bg_bookstore.png'], theme: ['#8d6e63', '#d7ccc8', '#fff8e1', '#a1887f', '#5d4037'] },
-  { id: 'classroom', name: '學校教室',     bossId: 'yang',   file: ['./images/bg_classroom.jpg', './images/bg_classroom.png'], theme: ['#90caf9', '#e3f2fd', '#f1f8e9', '#8d6e63', '#4e342e'] },
-  { id: 'mountain',  name: '山上平地處',   bossId: 'roger',  file: ['./images/bg_mountain.jpg', './images/bg_mountain.png'], theme: ['#64b5f6', '#e1f5fe', '#eceff1', '#90a4ae', '#455a64'] },
-  { id: 'techstore', name: '3C 賣場',      bossId: 'chun',   file: ['./images/bg_techstore.jpg', './images/bg_techstore.png'], theme: ['#1a237e', '#3949ab', '#00e5ff', '#37474f', '#212121'] },
-  { id: 'stadium',   name: '球場',         bossId: 'kaikai', file: ['./images/bg_stadium.jpg', './images/bg_stadium.png'],   theme: ['#42a5f5', '#c8e6c9', '#fff59d', '#66bb6a', '#2e7d32'] }
+  { id: 'site',      name: '工地',         bossId: 'huopao', file: ['./images/stages/bg_site.jpg', './images/stages/bg_site.png'],           theme: ['#546e7a', '#ff8a65', '#cfd8dc', '#78909c', '#37474f'] },
+  { id: 'sakura',    name: '櫻花樹下',     bossId: 'apei',   file: ['./images/stages/bg_sakura.jpg', './images/stages/bg_sakura.png'],       theme: ['#f8bbd0', '#fce4ec', '#fff8e1', '#e6b8a2', '#b07d62'] },
+  { id: 'lego',      name: '樂高積木背景', bossId: 'dede',   file: ['./images/stages/bg_lego.jpg', './images/stages/bg_lego.png'],           theme: ['#4fc3f7', '#fff59d', '#ff8a65', '#ffd54f', '#f57c00'] },
+  { id: 'park',      name: '公園',         bossId: 'afan',   file: ['./images/stages/bg_park.jpg', './images/stages/bg_park.png'],           theme: ['#81d4fa', '#c8e6c9', '#fff9c4', '#8bc34a', '#558b2f'] },
+  { id: 'floor',     name: '家裡地板上',   bossId: 'pudin',  file: ['./images/stages/bg_floor.jpg', './images/stages/bg_floor.png'],       theme: ['#fff3e0', '#ffe0b2', '#f5e6cc', '#deb887', '#a67b5b'] },
+  { id: 'bookstore', name: '書局',         bossId: 'shufen', file: ['./images/stages/bg_bookstore.jpg', './images/stages/bg_bookstore.png'], theme: ['#8d6e63', '#d7ccc8', '#fff8e1', '#a1887f', '#5d4037'] },
+  { id: 'classroom', name: '學校教室',     bossId: 'yang',   file: ['./images/stages/bg_classroom.jpg', './images/stages/bg_classroom.png'], theme: ['#90caf9', '#e3f2fd', '#f1f8e9', '#8d6e63', '#4e342e'] },
+  { id: 'mountain',  name: '山上平地處',   bossId: 'roger',  file: ['./images/stages/bg_mountain.jpg', './images/stages/bg_mountain.png'], theme: ['#64b5f6', '#e1f5fe', '#eceff1', '#90a4ae', '#455a64'] },
+  { id: 'techstore', name: '3C 賣場',      bossId: 'chun',   file: ['./images/stages/bg_techstore.jpg', './images/stages/bg_techstore.png'], theme: ['#1a237e', '#3949ab', '#00e5ff', '#37474f', '#212121'] },
+  { id: 'stadium',   name: '球場',         bossId: 'kaikai', file: ['./images/stages/bg_stadium.jpg', './images/stages/bg_stadium.png'],   theme: ['#42a5f5', '#c8e6c9', '#fff59d', '#66bb6a', '#2e7d32'] }
 ];
 
 const FIGHTERS = [

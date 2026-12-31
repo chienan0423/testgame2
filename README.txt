@@ -1,18 +1,5 @@
-# 家庭大亂鬥：1v1 格鬥賽 v15（雙模式＋10 角色專屬場景）
+# 家庭大亂鬥：1v1 格鬥賽 v16（場景獨立資料夾 images/stages/）
 
-## 這次更新重點
-1. **雙模式切換**：
-   - **自由對戰**：10 位角色、10 個專屬場地自由挑選，電腦隨機配對。
-   - **關卡挑戰（10 關鎮守）**：依序挑戰 10 個角色各自鎮守的主場，通關進度自動存進瀏覽器 `localStorage`，支援解鎖下一關與「重置進度」。
-2. **10 角色 ↔ 10 專屬場景**：
-   - `bg_site.jpg`（工地 — 火炮）
-   - `bg_sakura.jpg`（櫻花樹下 — 阿佩）
-   - `bg_lego.jpg`（樂高積木背景 — 得得）
-   - `bg_park.jpg`（公園 — 阿飯）
-   - `bg_floor.jpg`（家裡地板上 — 倉鼠）
-   - `bg_bookstore.jpg`（書局 — 繡鳳）
-   - `bg_classroom.jpg`（學校教室 — 亞氛）
-   - `bg_mountain.jpg`（山上平地處 — 羅傑）
-   - `bg_techstore.jpg`（3C 賣場 — 阿君）
-   - `bg_stadium.jpg`（球場 — 該該）
-3. **快取更新**：`index.html` 徽章與 `?v=` 參數更新為 `v15`。
+1. `data.js` 的 10 個場景背景已改為從 `images/stages/` 讀取（優先 `.jpg`，找不到再試 `.png`，最後使用 `theme` 漸層備援）。
+2. `index.html` 徽章與快取版號更新為 `v16`（`?v=16`）。
+3. 角色表（`*_sheet.png`）與特效表（`projectiles*.png`）仍放在 `images/`。
