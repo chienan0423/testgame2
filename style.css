@@ -323,3 +323,31 @@ h1 { margin: 0; font-size: clamp(26px, 5vw, 40px); font-weight: 900; color: #4a3
     font-size: 11px !important;
   }
 }
+
+
+/* === v12 手機虛擬按鍵加大（62px）與間距微調 === */
+@media (max-width: 900px) {
+  #touch-controls {
+    bottom: 18px !important;
+    padding: 0 12px !important;
+  }
+  .touch-dpad, .touch-actions {
+    gap: 6px !important;
+  }
+  .touch-btn {
+    width: 62px !important;
+    height: 62px !important;
+    font-size: 17px !important;
+  }
+  .hud-actions {
+    bottom: 96px !important;
+  }
+}
+
+
+/* === v13 10 人選角網格排版 === */
+.select-panel { max-width: 1020px !important; }
+.char-grid { grid-template-columns: repeat(5, 1fr) !important; gap: 10px !important; }
+@media (max-width: 900px) {
+  .char-grid { grid-template-columns: repeat(2, 1fr) !important; }
+}

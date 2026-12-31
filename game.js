@@ -106,6 +106,10 @@ function preloadAssets() {
   pImg.onload = () => { PROJ_SHEET = pImg; };
   pImg.onerror = () => {};
   pImg.src = './images/projectiles_sheet.png';
+  const p2Img = new Image();
+  p2Img.onload = () => { window.PROJ2_SHEET = p2Img; };
+  p2Img.onerror = () => {};
+  p2Img.src = './images/projectiles2_sheet.png';
 }
 preloadAssets();
 
@@ -498,6 +502,9 @@ function updateFighter(f, other, dt) {
         } else if (f.def.id === 'afan') {
           // 阿飯：電磁力場電球
           projectiles.push({ owner: f, kind: 'orb', x: f.x + f.facing * 48, y: f.y - 78, vx: f.facing * f.def.projSpeed, vy: 0, dmg: f.def.heavyDmg, color: '#00e5ff', radius: 19 });
+        } else {
+          const kind = f.def.projKind || f.def.fxStyle || 'orb';
+          projectiles.push({ owner: f, kind, x: f.x + f.facing * 50, y: f.y - 80, vx: f.facing * f.def.projSpeed, vy: 0, dmg: f.def.heavyDmg, color: f.def.accent, radius: 18 });
         }
       } else {
         const dx = (other.x - f.x) * f.facing;
@@ -735,6 +742,23 @@ function drawProjectile(pr) {
   ctx.translate(pr.x, pr.y);
   const dir = pr.vx >= 0 ? 1 : -1;
   ctx.scale(dir, 1);
+
+  const p2Map = { acorn: 0, ink_scroll: 1, soundwave: 2, bike_wheel: 3, lightstick: 4, baseball: 5 };
+  if (window.PROJ2_SHEET && p2Map[pr.kind] !== undefined) {
+    const idx = p2Map[pr.kind];
+    const col = idx % 3;
+    const row = Math.floor(idx / 3);
+    const fw = window.PROJ2_SHEET.width / 3;
+    const fh = window.PROJ2_SHEET.height / 2;
+    const sx = col * fw;
+    const sy = row * fh + fh * 0.24;
+    const sh = fh * 0.36;
+    const drawSize = Math.max(56, pr.radius * 3.8);
+    const dw = (fw / sh) * drawSize;
+    ctx.drawImage(window.PROJ2_SHEET, sx, sy, fw, sh, -dw * 0.5, -drawSize * 0.5, dw, drawSize);
+    ctx.restore();
+    return;
+  }
 
   // 優先使用手繪 4 合 1 砲彈圖檔 (images/projectiles_sheet.png)
   if (PROJ_SHEET) {
