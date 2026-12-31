@@ -269,6 +269,9 @@ function buildCharSelect() {
 buildCharSelect();
 
 function showAnnounce(main, sub = '', duration = 1.2) {
+  if (main !== 'K.O.!' && main !== 'TIME OVER') {
+    announcerSub.style.background = 'linear-gradient(135deg, rgba(201, 94, 44, 0.94), rgba(139, 58, 28, 0.94))';
+  }
   announcerText.textContent = main;
   announcerSub.textContent = sub;
   announcerBanner.classList.remove('hidden');
@@ -382,7 +385,8 @@ function applyDamage(attacker, defender, dmg, kb, isHeavy) {
   if (defender.hp <= 0) {
     defender.state = 'ko'; defender.vy = -420; defender.vx = attacker.facing * 260;
     gamePhase = 'ko'; phaseTimer = 2.0; SoundFX.ko();
-    showAnnounce('K.O.!', `${attacker.def.name} 獲勝！`, 1.8);
+    announcerSub.style.background = `linear-gradient(135deg, ${attacker.def.color}, #4a3525)`;
+    showAnnounce('K.O.!', `${attacker.def.emoji} ${attacker.def.name} 獲勝！`, 1.8);
     if (attacker === p1) p1Wins++; else p2Wins++;
   }
 }
@@ -532,7 +536,8 @@ function update(dt) {
       const winner = p1.hp >= p2.hp ? p1 : p2;
       if (winner === p1) p1Wins++; else p2Wins++;
       gamePhase = 'ko'; phaseTimer = 1.8;
-      showAnnounce('TIME OVER', `${winner.def.name} 獲勝！`, 1.6);
+      announcerSub.style.background = `linear-gradient(135deg, ${winner.def.color}, #4a3525)`;
+      showAnnounce('TIME OVER', `${winner.def.emoji} ${winner.def.name} 獲勝！`, 1.6);
     }
     updatePlayerInput();
     updateAI(dt);
