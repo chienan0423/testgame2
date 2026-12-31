@@ -1,4 +1,18 @@
-# 家庭大亂鬥：1v1 格鬥賽 v13（10 人陣容）
+# 家庭大亂鬥：1v1 格鬥賽 v15（雙模式＋10 角色專屬場景）
 
-保留原本 4 位角色（火炮、阿佩、得得、阿飯），並新增 6 位角色（倉鼠、繡鳳、亞氛、羅傑、阿君、該該），共 10 人可選。
-請將 6 張角色分解圖（pudin_sheet.png、shufen_sheet.png、yang_sheet.png、roger_sheet.png、chun_sheet.png、kaikai_sheet.png）與 projectiles2_sheet.png 放入 images/ 資料夾。
+## 這次更新重點
+1. **雙模式切換**：
+   - **自由對戰**：10 位角色、10 個專屬場地自由挑選，電腦隨機配對。
+   - **關卡挑戰（10 關鎮守）**：依序挑戰 10 個角色各自鎮守的主場，通關進度自動存進瀏覽器 `localStorage`，支援解鎖下一關與「重置進度」。
+2. **10 角色 ↔ 10 專屬場景**：
+   - `bg_site.jpg`（工地 — 火炮）
+   - `bg_sakura.jpg`（櫻花樹下 — 阿佩）
+   - `bg_lego.jpg`（樂高積木背景 — 得得）
+   - `bg_park.jpg`（公園 — 阿飯）
+   - `bg_floor.jpg`（家裡地板上 — 倉鼠）
+   - `bg_bookstore.jpg`（書局 — 繡鳳）
+   - `bg_classroom.jpg`（學校教室 — 亞氛）
+   - `bg_mountain.jpg`（山上平地處 — 羅傑）
+   - `bg_techstore.jpg`（3C 賣場 — 阿君）
+   - `bg_stadium.jpg`（球場 — 該該）
+3. **快取更新**：`index.html` 徽章與 `?v=` 參數更新為 `v15`。

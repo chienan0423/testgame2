@@ -26,6 +26,30 @@ resizeCanvas();
 let selectedCharId = null;
 let selectedStageId = STAGES[0].id;
 let selectedDiffId = 'normal';
+let gameMode = 'versus'; // 'versus' | 'campaign'
+let campaignStageIdx = 0;
+const CAMPAIGN_SAVE_KEY = 'family_fighter_campaign_v15';
+
+function loadCampaignProgress() {
+  try {
+    const raw = localStorage.getItem(CAMPAIGN_SAVE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return { cleared: [] };
+}
+
+function saveCampaignCleared(stageId) {
+  const data = loadCampaignProgress();
+  if (!data.cleared.includes(stageId)) data.cleared.push(stageId);
+  localStorage.setItem(CAMPAIGN_SAVE_KEY, JSON.stringify(data));
+}
+
+function resetCampaignProgress() {
+  localStorage.removeItem(CAMPAIGN_SAVE_KEY);
+  campaignStageIdx = 0;
+  selectedStageId = STAGES[0].id;
+  renderCampaignGrid();
+}
 let gamePhase = 'select'; // select, intro, fight, paused, ko, end
 let prevPhaseBeforePause = 'fight';
 let roundNum = 1;
@@ -90,16 +114,19 @@ function preloadAssets() {
     img.src = f.sheet;
   });
 
-  STAGES.forEach(st => {
+  function loadStageImg(st, cb) {
+    if (STAGE_IMGS[st.id]) { if (cb) cb(STAGE_IMGS[st.id]); return; }
     const tryLoad = (idx) => {
-      if (idx >= st.file.length) return;
+      if (idx >= st.file.length) { if (cb) cb(null); return; }
       const img = new Image();
-      img.onload = () => { STAGE_IMGS[st.id] = img; };
+      img.onload = () => { STAGE_IMGS[st.id] = img; if (cb) cb(img); };
       img.onerror = () => tryLoad(idx + 1);
       img.src = st.file[idx];
     };
     tryLoad(0);
-  });
+  }
+  window.loadStageImg = loadStageImg;
+  STAGES.forEach(st => loadStageImg(st));
 
   // 載入 4 合 1 手繪砲彈特效圖 (火炮 / 得得 / 阿飯 / 阿佩)
   const pImg = new Image();
@@ -174,6 +201,69 @@ const diffGrid = document.getElementById('diff-grid');
 const announcerBanner = document.getElementById('announcer-banner');
 const announcerText = document.getElementById('announcer-text');
 const announcerSub = document.getElementById('announcer-sub');
+const btnModeVersus = document.getElementById('btn-mode-versus');
+const btnModeCampaign = document.getElementById('btn-mode-campaign');
+const versusStagePicker = document.getElementById('versus-stage-picker');
+const campaignStagePicker = document.getElementById('campaign-stage-picker');
+const campaignGrid = document.getElementById('campaign-grid');
+const campaignProgressText = document.getElementById('campaign-progress-text');
+const modeSubtitle = document.getElementById('mode-subtitle');
+const btnNextStage = document.getElementById('btn-next-stage');
+
+function setGameMode(mode) {
+  gameMode = mode;
+  btnModeVersus.classList.toggle('selected', mode === 'versus');
+  btnModeCampaign.classList.toggle('selected', mode === 'campaign');
+  versusStagePicker.classList.toggle('hidden', mode !== 'versus');
+  campaignStagePicker.classList.toggle('hidden', mode !== 'campaign');
+  if (mode === 'versus') {
+    modeSubtitle.textContent = '自由對戰：選擇角色與專屬場景，電腦將隨機挑選對手！';
+    btnStart.textContent = '開始對戰';
+  } else {
+    modeSubtitle.textContent = '關卡挑戰：依序挑戰 10 個角色鎮守的主場，打贏解鎖下一關！';
+    btnStart.textContent = '挑戰本關';
+    renderCampaignGrid();
+  }
+}
+
+function renderCampaignGrid() {
+  if (!campaignGrid) return;
+  const prog = loadCampaignProgress();
+  const clearedCount = prog.cleared.length;
+  campaignProgressText.textContent = `${clearedCount} / ${STAGES.length}`;
+  campaignGrid.innerHTML = '';
+
+  STAGES.forEach((st, idx) => {
+    const isCleared = prog.cleared.includes(st.id);
+    const isUnlocked = idx === 0 || isCleared || prog.cleared.includes(STAGES[idx - 1].id);
+    const bossDef = FIGHTERS.find(f => f.id === st.bossId) || FIGHTERS[0];
+    const btn = document.createElement('button');
+    btn.className = 'campaign-btn' + (isCleared ? ' cleared' : '') + (!isUnlocked ? ' locked' : '') + (idx === campaignStageIdx && isUnlocked ? ' selected' : '');
+    btn.disabled = !isUnlocked;
+    btn.innerHTML = `
+      <span class="c-num">STAGE ${idx + 1} ${isCleared ? '✅' : (!isUnlocked ? '🔒' : '')}</span>
+      <span>${st.name}</span>
+      <span class="c-boss">守關：${bossDef.emoji}${bossDef.name}</span>
+    `;
+    if (isUnlocked) {
+      btn.addEventListener('click', () => {
+        SoundFX.init(); SoundFX.block();
+        campaignStageIdx = idx;
+        selectedStageId = st.id;
+        if (window.loadStageImg) window.loadStageImg(st);
+        renderCampaignGrid();
+      });
+    }
+    campaignGrid.appendChild(btn);
+  });
+}
+
+btnModeVersus.addEventListener('click', () => { SoundFX.init(); SoundFX.block(); setGameMode('versus'); });
+btnModeCampaign.addEventListener('click', () => { SoundFX.init(); SoundFX.block(); setGameMode('campaign'); });
+document.getElementById('btn-reset-campaign').addEventListener('click', () => {
+  SoundFX.init();
+  resetCampaignProgress();
+});
 
 function togglePause(forcePause) {
   if (gamePhase === 'select' || gamePhase === 'end' || gamePhase === 'ko') return;
@@ -196,6 +286,7 @@ function goToSelectScreen() {
   touchControls.classList.add('hidden');
   announcerBanner.classList.add('hidden');
   selectScreen.classList.remove('hidden');
+  if (gameMode === 'campaign') renderCampaignGrid();
 }
 
 function exitGame() {
@@ -250,6 +341,7 @@ function buildCharSelect() {
       document.querySelectorAll('.stage-btn').forEach(x => x.classList.remove('selected'));
       b.classList.add('selected');
       selectedStageId = st.id;
+      if (window.loadStageImg) window.loadStageImg(st);
     });
     stageGrid.appendChild(b);
   });
@@ -297,12 +389,27 @@ function createFighter(def, x, facing, isCpu) {
 
 function startMatch() {
   const p1Def = FIGHTERS.find(f => f.id === selectedCharId) || FIGHTERS[0];
-  const others = FIGHTERS.filter(f => f.id !== p1Def.id);
-  const p2Def = others[Math.floor(Math.random() * others.length)];
+  let p2Def;
+  let bossHpMult = 1.0;
+
+  if (gameMode === 'campaign') {
+    const st = STAGES[campaignStageIdx] || STAGES[0];
+    selectedStageId = st.id;
+    if (window.loadStageImg) window.loadStageImg(st);
+    p2Def = FIGHTERS.find(f => f.id === st.bossId) || FIGHTERS[0];
+    bossHpMult = 1.05 + campaignStageIdx * 0.05;
+  } else {
+    const others = FIGHTERS.filter(f => f.id !== p1Def.id);
+    p2Def = others[Math.floor(Math.random() * others.length)];
+  }
 
   p1Wins = 0; p2Wins = 0; roundNum = 1;
   p1 = createFighter(p1Def, 310, 1, false);
   p2 = createFighter(p2Def, 890, -1, true);
+  if (gameMode === 'campaign') {
+    p2.maxHp = Math.round(p2.maxHp * bossHpMult);
+    p2.hp = p2.maxHp;
+  }
 
   document.getElementById('p1-name').textContent = `${p1Def.emoji} ${p1Def.name}`;
   document.getElementById('p2-name').textContent = `${p2Def.name} ${p2Def.emoji}`;
@@ -321,7 +428,8 @@ function startRound() {
   p2.x = 890; p2.y = GROUND_Y; p2.vx = 0; p2.vy = 0; p2.facing = -1; p2.hp = p2.maxHp; p2.state = 'idle'; p2.stateTimer = 0;
   projectiles = []; particles = []; roundTimer = 99;
   gamePhase = 'intro'; phaseTimer = 1.6;
-  document.getElementById('round-label').textContent = `ROUND ${roundNum}`;
+  const rLabel = gameMode === 'campaign' ? `STAGE ${campaignStageIdx + 1} · R${roundNum}` : `ROUND ${roundNum}`;
+  document.getElementById('round-label').textContent = rLabel;
   updateHUD();
   showAnnounce(`ROUND ${roundNum}`, `${p1.def.name} VS ${p2.def.name}`, 1.0);
   setTimeout(() => { if (gamePhase === 'intro') showAnnounce('FIGHT!', '', 0.7); }, 950);
@@ -564,8 +672,17 @@ function update(dt) {
       if (p1Wins >= 2 || p2Wins >= 2) {
         gamePhase = 'end';
         const won = p1Wins >= 2;
-        document.getElementById('end-title').textContent = won ? '🎉 恭喜勝利！' : '💥 再接再厲！';
-        document.getElementById('end-subtitle').textContent = `${p1.def.name} ${p1Wins} : ${p2Wins} ${p2.def.name}`;
+        if (gameMode === 'campaign' && won) {
+          saveCampaignCleared(STAGES[campaignStageIdx].id);
+          const hasNext = campaignStageIdx < STAGES.length - 1;
+          btnNextStage.classList.toggle('hidden', !hasNext);
+          document.getElementById('end-title').textContent = hasNext ? '🎉 關卡突破！' : '🏆 全 10 關制霸！';
+          document.getElementById('end-subtitle').textContent = `${STAGES[campaignStageIdx].name} 過關！${p1.def.name} ${p1Wins} : ${p2Wins} ${p2.def.name}`;
+        } else {
+          btnNextStage.classList.add('hidden');
+          document.getElementById('end-title').textContent = won ? '🎉 恭喜勝利！' : '💥 再接再厲！';
+          document.getElementById('end-subtitle').textContent = `${p1.def.name} ${p1Wins} : ${p2Wins} ${p2.def.name}`;
+        }
         endScreen.classList.remove('hidden');
       } else { roundNum++; startRound(); }
     }
@@ -622,13 +739,15 @@ function drawArena() {
     ctx.drawImage(bgImg, 0, 0, bgImg.width, bgImg.height, 0, 0, VIEW_W, VIEW_H);
     return;
   }
+  const st = STAGES.find(s => s.id === selectedStageId) || STAGES[0];
+  const th = st.theme || ['#cfe8f3', '#f8eed2', '#efd9b0', '#e5c994', '#b68c52'];
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-  sky.addColorStop(0, '#cfe8f3'); sky.addColorStop(0.6, '#f8eed2'); sky.addColorStop(1, '#efd9b0');
+  sky.addColorStop(0, th[0]); sky.addColorStop(0.6, th[1]); sky.addColorStop(1, th[2]);
   ctx.fillStyle = sky; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   const floor = ctx.createLinearGradient(0, 490, 0, VIEW_H);
-  floor.addColorStop(0, '#e5c994'); floor.addColorStop(1, '#b68c52');
+  floor.addColorStop(0, th[3]); floor.addColorStop(1, th[4]);
   ctx.fillStyle = floor; ctx.fillRect(0, 490, VIEW_W, VIEW_H - 490);
-  ctx.strokeStyle = '#6b4c35'; ctx.lineWidth = 4;
+  ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(0, 490); ctx.lineTo(VIEW_W, 490); ctx.stroke();
 }
 
@@ -919,3 +1038,13 @@ function loop(now) {
   lastTime = now; update(dt); render(); requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+
+
+btnNextStage.addEventListener('click', () => {
+  SoundFX.init();
+  if (campaignStageIdx < STAGES.length - 1) {
+    campaignStageIdx++;
+    selectedStageId = STAGES[campaignStageIdx].id;
+  }
+  startMatch();
+});

@@ -351,3 +351,105 @@ h1 { margin: 0; font-size: clamp(26px, 5vw, 40px); font-weight: 900; color: #4a3
 @media (max-width: 900px) {
   .char-grid { grid-template-columns: repeat(2, 1fr) !important; }
 }
+
+
+/* === v15 雙模式切換與 10 關挑戰介面 === */
+.mode-switcher {
+  display: inline-flex;
+  gap: 8px;
+  background: rgba(235, 220, 187, 0.8);
+  padding: 5px;
+  border-radius: 999px;
+  border: 2px solid #cbb38a;
+  margin-bottom: 14px;
+}
+.mode-btn {
+  border: none;
+  background: transparent;
+  padding: 7px 18px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  color: #6b4c35;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.mode-btn.selected {
+  background: linear-gradient(180deg, #ffb74d 0%, #f57c00 100%);
+  color: #fffdf5;
+  box-shadow: 0 2px 6px rgba(74, 53, 37, 0.25);
+}
+
+.campaign-picker {
+  margin-bottom: 16px;
+}
+.campaign-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.reset-save-btn {
+  background: transparent;
+  border: 1.5px solid #c0392b;
+  color: #c0392b;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.reset-save-btn:hover { background: #ffcdd2; }
+
+.campaign-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  max-width: 820px;
+  margin: 0 auto;
+}
+@media (max-width: 720px) {
+  .campaign-grid { grid-template-columns: repeat(2, 1fr); }
+}
+.campaign-btn {
+  position: relative;
+  background: #fff9eb;
+  border: 2px solid #cbb38a;
+  border-radius: 12px;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  color: #4a3525;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.campaign-btn.selected {
+  background: #ffe082;
+  border-color: #c95e2c;
+  box-shadow: 0 0 0 2px rgba(201, 94, 44, 0.25);
+}
+.campaign-btn.cleared {
+  border-color: #56934c;
+  background: #e8f5e9;
+}
+.campaign-btn.locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: #e0d8c8;
+}
+.campaign-btn .c-num {
+  font-size: 10px;
+  color: #c95e2c;
+  font-weight: 900;
+}
+.campaign-btn .c-boss {
+  font-size: 10px;
+  color: #6b4c35;
+}
