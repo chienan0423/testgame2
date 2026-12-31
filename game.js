@@ -39,12 +39,52 @@ let particles = [];
 let time = 0;
 
 const CHAR_SHEETS = {};
+const CHAR_PORTRAITS = {};
+
+function extractPortrait(sheet, fDef) {
+  try {
+    const cols = fDef.cols || 3;
+    const rows = fDef.rows || 2;
+    const fw = sheet.width / cols;
+    const fh = sheet.height / rows;
+    const cropTop = fDef.cropTop !== undefined ? fDef.cropTop : 0.06;
+    const cropHeight = fDef.cropHeight !== undefined ? fDef.cropHeight : 0.85;
+
+    const headSize = Math.min(fw * 0.62, fh * cropHeight * 0.56);
+    const sx = fw * 0.5 - headSize * 0.5;
+    const sy = fh * cropTop + fh * cropHeight * 0.02;
+
+    const off = document.createElement('canvas');
+    off.width = 128;
+    off.height = 128;
+    const octx = off.getContext('2d');
+    octx.drawImage(sheet, sx, sy, headSize, headSize, 0, 0, 128, 128);
+    return off.toDataURL('image/png');
+  } catch (e) {
+    return null;
+  }
+}
+
+function updateCardPortrait(id, dataUrl) {
+  const box = document.querySelector(`.char-avatar[data-id="${id}"]`);
+  if (!box || !dataUrl) return;
+  box.innerHTML = `<img src="${dataUrl}" class="char-avatar-img" alt="${id}" />`;
+}
+
 const STAGE_IMGS = {};
+let PROJ_SHEET = null;
 
 function preloadAssets() {
   FIGHTERS.forEach(f => {
     const img = new Image();
-    img.onload = () => { CHAR_SHEETS[f.id] = img; };
+    img.onload = () => {
+      CHAR_SHEETS[f.id] = img;
+      const pUrl = extractPortrait(img, f);
+      if (pUrl) {
+        CHAR_PORTRAITS[f.id] = pUrl;
+        updateCardPortrait(f.id, pUrl);
+      }
+    };
     img.onerror = () => {};
     img.src = f.sheet;
   });
@@ -59,6 +99,12 @@ function preloadAssets() {
     };
     tryLoad(0);
   });
+
+  // 載入 4 合 1 手繪砲彈特效圖 (火炮 / 得得 / 阿飯 / 阿佩)
+  const pImg = new Image();
+  pImg.onload = () => { PROJ_SHEET = pImg; };
+  pImg.onerror = () => {};
+  pImg.src = './images/projectiles_sheet.png';
 }
 preloadAssets();
 
@@ -169,7 +215,7 @@ function buildCharSelect() {
     const card = document.createElement('div');
     card.className = 'char-card';
     card.innerHTML = `
-      <div class="char-avatar" style="background:${f.color}22;">${f.emoji}</div>
+      <div class="char-avatar" data-id="${f.id}" style="background:${f.color}22;">${CHAR_PORTRAITS[f.id] ? `<img src="${CHAR_PORTRAITS[f.id]}" class="char-avatar-img" alt="${f.name}" />` : f.emoji}</div>
       <div class="char-title">${f.name}</div>
       <div class="char-style">${f.style}</div>
       <div class="char-moves">
@@ -335,7 +381,7 @@ function performAttack(f, type) {
   } else if (type === 'super' && f.sp >= 50) {
     f.sp -= 50; f.state = 'super'; f.stateTimer = 0.56; f.vx = f.facing * 320;
     SoundFX.superMove(f.def.heavySfx);
-    showAnnounce(f.def.superName, `${f.def.name} 超必殺`, 0.9);
+    // 依需求：招式施放時不顯示文字
     const shape = f.def.fxStyle === 'sakura' ? 'petal' : (f.def.fxStyle === 'star' ? 'star' : (f.def.fxStyle === 'electric' ? 'bolt' : 'circle'));
     spawnSpark(f.x, f.y - 80, f.def.accent, 26, shape);
   }
@@ -619,25 +665,129 @@ function drawFighter(f) {
 function drawProjectile(pr) {
   ctx.save();
   ctx.translate(pr.x, pr.y);
-  if (pr.kind === 'star') {
-    ctx.rotate(time * 12);
-    ctx.fillStyle = '#ffe066'; ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 2.5;
+  const dir = pr.vx >= 0 ? 1 : -1;
+  ctx.scale(dir, 1);
+
+  // 優先使用手繪 4 合 1 砲彈圖檔 (images/projectiles_sheet.png)
+  if (PROJ_SHEET) {
+    let idx = 3; // 預設阿佩櫻花花瓣氣刃
+    if (pr.kind === 'firework' || pr.kind === 'fire') idx = 0;      // 火炮：煙火火箭彈
+    else if (pr.kind === 'star') idx = 1;                           // 得得：旋轉金星彈
+    else if (pr.kind === 'orb' || pr.kind === 'electric') idx = 2;  // 阿飯：電磁能量球
+
+    const fw = PROJ_SHEET.width / 4;
+    const fh = PROJ_SHEET.height;
+    // 只裁取中間砲彈本體，避開上下方的文字標籤
+    const sx = idx * fw;
+    const sy = fh * 0.24;
+    const sh = fh * 0.48;
+    const drawSize = Math.max(48, pr.radius * 3.8);
+    const dw = (fw / sh) * drawSize;
+
+    if (pr.kind === 'star') ctx.rotate(time * 10);
+    else if (pr.kind === 'sakura' || idx === 3) ctx.rotate(time * 8);
+
+    ctx.drawImage(PROJ_SHEET, sx, sy, fw, sh, -dw * 0.5, -drawSize * 0.5, dw, drawSize);
+    ctx.restore();
+    return;
+  }
+
+  if (pr.kind === 'firework' || pr.kind === 'fire') {
+    // 火炮：煙火火箭彈（彈頭 + 彈身 + 尾翼 + 噴射火焰）
+    const r = pr.radius;
+    // 尾焰
+    ctx.fillStyle = '#ffea00';
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.1, -r * 0.35);
+    ctx.lineTo(-r * (2.2 + Math.sin(time * 40) * 0.4), 0);
+    ctx.lineTo(-r * 1.1, r * 0.35);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ff5722';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.9, -r * 0.45);
+    ctx.lineTo(-r * 1.65, 0);
+    ctx.lineTo(-r * 0.9, r * 0.45);
+    ctx.closePath();
+    ctx.fill();
+    // 彈身
+    ctx.fillStyle = '#e53935';
+    ctx.strokeStyle = '#4a3525';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.9, -r * 0.55, r * 1.5, r * 1.1, 4);
+    ctx.fill();
+    ctx.stroke();
+    // 彈頭
+    ctx.fillStyle = '#ffd54f';
+    ctx.beginPath();
+    ctx.moveTo(r * 0.6, -r * 0.58);
+    ctx.lineTo(r * 1.45, 0);
+    ctx.lineTo(r * 0.6, r * 0.58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (pr.kind === 'star') {
+    // 得得：旋轉金星彈弓彈 + 速度拖尾
+    ctx.fillStyle = 'rgba(255, 224, 102, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(-pr.radius * 0.3, -pr.radius * 0.5);
+    ctx.lineTo(-pr.radius * 2.2, 0);
+    ctx.lineTo(-pr.radius * 0.3, pr.radius * 0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.rotate(time * 14);
+    ctx.fillStyle = '#ffe066';
+    ctx.strokeStyle = '#c95e2c';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
-      const r = i % 2 === 0 ? pr.radius : pr.radius * 0.45;
+      const r = i % 2 === 0 ? pr.radius * 1.15 : pr.radius * 0.48;
       const a = (i * Math.PI) / 5;
       if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
       else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
     }
-    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   } else if (pr.kind === 'orb' || pr.kind === 'electric') {
-    ctx.fillStyle = '#00e5ff'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(0, 0, pr.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = '#00b8d4'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(0, 0, pr.radius + 9, 6, time * 10, 0, Math.PI * 2); ctx.stroke();
+    // 阿飯：帶雙層電環與閃電尖刺的電磁能量球
+    ctx.strokeStyle = '#00e5ff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = time * 10 + (i * Math.PI) / 4;
+      const r1 = pr.radius * 0.7;
+      const r2 = pr.radius * (1.25 + (i % 2) * 0.35);
+      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.lineTo(Math.cos(a + 0.18) * r2, Math.sin(a + 0.18) * r2);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#00b8d4';
+    ctx.strokeStyle = '#e0f7fa';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, pr.radius * 0.85, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, pr.radius * 0.38, 0, Math.PI * 2);
+    ctx.fill();
   } else {
-    ctx.fillStyle = pr.color; ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(0, 0, pr.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 阿佩/其他：旋風花瓣氣刃
+    ctx.rotate(time * 12);
+    ctx.fillStyle = '#ff80ab';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      ctx.rotate((Math.PI * 2) / 3);
+      ctx.beginPath();
+      ctx.ellipse(pr.radius * 0.6, 0, pr.radius * 0.75, pr.radius * 0.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
