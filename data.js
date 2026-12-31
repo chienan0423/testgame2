@@ -13,8 +13,11 @@ const FIGHTERS = [
     emoji: '🔥',
     sheet: './images/huopao_sheet.png',
     cols: 3, rows: 2,
-    cropTop: 0.08, cropHeight: 0.82,
+    cropTop: 0.02, cropHeight: 0.96,
     drawHeight: 245,
+    voiceLines: { light: '喝！', heavy: '看我的煙火砲！', super: '火炮全開！全彈開花！' },
+    voicePitch: 0.72, voiceRate: 1.05,
+    voiceFiles: { heavy: './voices/huopao_heavy.wav', super: './voices/huopao_super.wav' },
     color: '#d9534f',
     accent: '#ff7043',
     bodyColor: '#6b7d4c',
@@ -40,8 +43,11 @@ const FIGHTERS = [
     emoji: '🌸',
     sheet: './images/apei_sheet.png',
     cols: 3, rows: 2,
-    cropTop: 0.08, cropHeight: 0.82,
+    cropTop: 0.02, cropHeight: 0.96,
     drawHeight: 225,
+    voiceLines: { light: '嗨呀！', heavy: '彩帶連打！', super: '百花繽紛掌！' },
+    voicePitch: 1.38, voiceRate: 1.18,
+    voiceFiles: { heavy: './voices/apei_heavy.wav', super: './voices/apei_super.wav' },
     color: '#e9649b',
     accent: '#ff80ab',
     bodyColor: '#f06292',
@@ -66,10 +72,12 @@ const FIGHTERS = [
     style: '8歲帥氣小霸王｜花式滑板',
     emoji: '🛹',
     sheet: './images/dede_sheet.png',
-    cols: 6, rows: 1,
-    // dede 原本的圖是 1 排 x 6 列，角色集中在中間高度，直接緊密裁切放大！
-    cropTop: 0.34, cropHeight: 0.31,
-    drawHeight: 138,
+    cols: 3, rows: 2,
+    cropTop: 0.02, cropHeight: 0.96,
+    drawHeight: 145,
+    voiceLines: { light: '嘿！', heavy: '彈弓射擊！', super: '極限滑空衝刺！' },
+    voicePitch: 1.48, voiceRate: 1.22,
+    voiceFiles: { heavy: './voices/dede_heavy.wav', super: './voices/dede_super.wav' },
     color: '#f39c12',
     accent: '#ffe066',
     bodyColor: '#3498db',
@@ -96,7 +104,10 @@ const FIGHTERS = [
     sheet: './images/afan_sheet.png',
     cols: 3, rows: 2,
     cropTop: 0.02, cropHeight: 0.96,
-    drawHeight: 138,
+    drawHeight: 145,
+    voiceLines: { light: '鎖定！', heavy: '電磁陷阱！', super: '天才全彈磁暴！' },
+    voicePitch: 1.28, voiceRate: 1.12,
+    voiceFiles: { heavy: './voices/afan_heavy.wav', super: './voices/afan_super.wav' },
     color: '#2980b9',
     accent: '#00e5ff',
     bodyColor: '#eef2f3',
@@ -134,6 +145,7 @@ const SoundFX = {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!this.ctx && AC) this.ctx = new AC();
     if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx) this.preloadVoices();
     if (this.ctx && !this.loaded) {
       this.loaded = true;
       Object.entries(this.files).forEach(([key, url]) => {
@@ -171,6 +183,45 @@ const SoundFX = {
     g.connect(this.ctx.destination);
     o.start(now);
     o.stop(now + dur);
+  },
+  voiceBuffers: {},
+  preloadVoices() {
+    if (!this.ctx || this._voicesLoaded) return;
+    this._voicesLoaded = true;
+    FIGHTERS.forEach(f => {
+      if (!f.voiceFiles) return;
+      Object.entries(f.voiceFiles).forEach(([k, url]) => {
+        fetch(url)
+          .then(r => r.ok ? r.arrayBuffer() : null)
+          .then(buf => buf ? this.ctx.decodeAudioData(buf) : null)
+          .then(decoded => { if (decoded) this.voiceBuffers[`${f.id}_${k}`] = decoded; })
+          .catch(() => {});
+      });
+    });
+  },
+  speak(fDef, type) {
+    const key = `${fDef.id}_${type}`;
+    if (this.ctx && this.voiceBuffers[key]) {
+      const src = this.ctx.createBufferSource();
+      const g = this.ctx.createGain();
+      src.buffer = this.voiceBuffers[key];
+      g.gain.value = 0.95;
+      src.connect(g); g.connect(this.ctx.destination);
+      src.start(0);
+      return;
+    }
+    const line = fDef.voiceLines && fDef.voiceLines[type];
+    if (line && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(line);
+        u.lang = 'zh-TW';
+        u.pitch = fDef.voicePitch || 1.0;
+        u.rate = fDef.voiceRate || 1.15;
+        u.volume = 0.85;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
   },
   swing() { if (!this.playBuf('swing', 0.72, 0.08)) this.tone(300, 0.08, 'triangle', 0.06, 140); },
   hit() { if (!this.playBuf('hit', 0.85, 0.08)) this.tone(180, 0.1, 'square', 0.09, 60); },

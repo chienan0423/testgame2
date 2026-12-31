@@ -373,14 +373,14 @@ function performAttack(f, type) {
   if (type === 'light') {
     f.state = 'light'; f.stateTimer = 0.25; f.vx = f.facing * 90; SoundFX.swing();
   } else if (type === 'heavy') {
-    f.state = 'heavy'; f.stateTimer = 0.38; SoundFX.special(f.def.heavySfx);
+    f.state = 'heavy'; f.stateTimer = 0.38; SoundFX.special(f.def.heavySfx); SoundFX.speak(f.def, 'heavy');
     if (f.def.heavyType === 'dash') {
       f.vx = f.facing * 520;
       spawnSpark(f.x, f.y - 70, '#ff80ab', 10, 'petal');
     }
   } else if (type === 'super' && f.sp >= 50) {
     f.sp -= 50; f.state = 'super'; f.stateTimer = 0.56; f.vx = f.facing * 320;
-    SoundFX.superMove(f.def.heavySfx);
+    SoundFX.superMove(f.def.heavySfx); SoundFX.speak(f.def, 'super');
     // 依需求：招式施放時不顯示文字
     const shape = f.def.fxStyle === 'sakura' ? 'petal' : (f.def.fxStyle === 'star' ? 'star' : (f.def.fxStyle === 'electric' ? 'bolt' : 'circle'));
     spawnSpark(f.x, f.y - 80, f.def.accent, 26, shape);
@@ -633,10 +633,31 @@ function drawFighter(f) {
   ctx.translate(f.x, f.y);
   ctx.scale(f.facing, 1);
 
-  const bob = f.state === 'idle' ? Math.sin(time * 5) * 3 : (f.state === 'walk' ? -Math.abs(Math.sin(time * 14)) * 7 : 0);
+  let bob = 0, skewX = 0, sx = 1, sy = 1, rot = 0;
+  const phase = time * 3.8 + (f.def.id.length * 1.1);
+  if (f.state === 'idle') {
+    // 細膩呼吸動作：腳底固定、胸腔微幅起伏伸縮 + 自然左右重心微移（非單純上下晃）
+    const br = Math.sin(phase);
+    const sway = Math.sin(phase * 0.5);
+    sy = 1 + br * 0.022;
+    sx = 1 - br * 0.015;
+    skewX = sway * 0.028;
+    rot = sway * 0.018;
+  } else if (f.state === 'walk') {
+    bob = -Math.abs(Math.sin(time * 14)) * 6;
+    rot = 0.04;
+  } else if (f.state === 'ko') {
+    rot = -Math.PI / 2.3;
+  } else if (f.state === 'hurt') {
+    rot = -0.14;
+  } else if (f.state === 'light' || f.state === 'heavy') {
+    sx = 1.03; sy = 0.98; rot = 0.05;
+  } else if (f.state === 'super') {
+    sx = 1.06; sy = 0.97;
+  }
   ctx.translate(0, bob);
-  if (f.state === 'ko') ctx.rotate(-Math.PI / 2.3);
-  else if (f.state === 'hurt') ctx.rotate(-0.14);
+  ctx.rotate(rot);
+  ctx.transform(sx, 0, skewX, sy, 0, 0);
 
   const sheet = CHAR_SHEETS[f.def.id];
   if (sheet) {
