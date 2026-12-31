@@ -1,11 +1,10 @@
-# 家庭大亂鬥：1v1 格鬥賽 v2 (含場地切換與 8 個專屬 WAV 音效)
+# 家庭大亂鬥：1v1 格鬥賽 v3
 
-## 檔案結構
-- index.html : 主畫面、選角與場地選擇介面
-- style.css  : 手繪羊皮紙 UI 與格鬥血條樣式
-- data.js    : 4 位角色數值、3 個對戰場地與 WAV 音效系統
-- game.js    : 1v1 格鬥引擎、AI 對手與透明 PNG 6 格動作渲染
-- sounds/    : 已內建 8 個招式音效 (swing, hit, heavy_hit, block, cannon, ribbon, slingshot, laser)
-- images/    : 請將圖檔放入此資料夾：
-  - 角色圖檔：huopao_sheet.png、apei_sheet.png、dede_sheet.png、afan_sheet.png
-  - 背景圖檔：bg_dojo.jpg、bg_court.jpg、bg_beach.jpg (亦支援 .png)
+## 這次更新內容
+1. 修正 **得得 (`dede_sheet.png`)** 裁切比例與放大尺寸（支援 1 排 x 6 列排版，並去除上方文字）。
+2. 為 4 位角色加入**專屬花式招式與粒子特效**：
+   - 火炮：三發扇形煙火彈、烈焰衝擊波
+   - 阿佩：粉藍雙色幻影彩帶旋風、櫻花花瓣粒子
+   - 得得：金星反彈彈弓、金色滑板速度弧光
+   - 阿飯：雷射鋸齒電弧、電磁電球
+3. 右上角新增 **⏸ 暫停**、**🔄 重新選角**、**🚪 離開** 功能鍵（也支援按 `Esc` 暫停）。

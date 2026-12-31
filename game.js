@@ -25,7 +25,8 @@ resizeCanvas();
 
 let selectedCharId = null;
 let selectedStageId = STAGES[0].id;
-let gamePhase = 'select';
+let gamePhase = 'select'; // select, intro, fight, paused, ko, end
+let prevPhaseBeforePause = 'fight';
 let roundNum = 1;
 let roundTimer = 99;
 let phaseTimer = 0;
@@ -37,7 +38,6 @@ let projectiles = [];
 let particles = [];
 let time = 0;
 
-// 載入角色透明圖檔與 3 張對戰背景圖
 const CHAR_SHEETS = {};
 const STAGE_IMGS = {};
 
@@ -62,8 +62,9 @@ function preloadAssets() {
 }
 preloadAssets();
 
-function drawFighterSheet(sheet, state, drawHeight) {
-  const cols = 3, rows = 2;
+function drawFighterSheet(sheet, fDef, state) {
+  const cols = fDef.cols || 3;
+  const rows = fDef.rows || 2;
   const fw = sheet.width / cols;
   const fh = sheet.height / rows;
   let idx = 0;
@@ -76,16 +77,25 @@ function drawFighterSheet(sheet, state, drawHeight) {
 
   const col = idx % cols;
   const row = Math.floor(idx / cols);
+  const cropTop = fDef.cropTop !== undefined ? fDef.cropTop : 0.06;
+  const cropHeight = fDef.cropHeight !== undefined ? fDef.cropHeight : 0.85;
   const sx = col * fw;
-  const sy = row * fh;
-  const dw = (fw / fh) * drawHeight;
-  ctx.drawImage(sheet, sx, sy, fw, fh, -dw * 0.5, -drawHeight + 16, dw, drawHeight);
+  const sy = row * fh + fh * cropTop;
+  const sh = fh * cropHeight;
+  const drawHeight = fDef.drawHeight || 175;
+  const dw = (fw / sh) * drawHeight;
+
+  ctx.drawImage(sheet, sx, sy, fw, sh, -dw * 0.5, -drawHeight + 16, dw, drawHeight);
 }
 
 const keys = {};
 const justPressed = {};
 window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.code === 'Escape' && (gamePhase === 'fight' || gamePhase === 'intro' || gamePhase === 'paused')) {
+    togglePause();
+    return;
+  }
   if (!keys[e.code]) justPressed[e.code] = true;
   keys[e.code] = true;
 });
@@ -102,6 +112,7 @@ document.querySelectorAll('.touch-btn').forEach(btn => {
 });
 
 const selectScreen = document.getElementById('select-screen');
+const pauseScreen = document.getElementById('pause-screen');
 const endScreen = document.getElementById('end-screen');
 const hudLayer = document.getElementById('hud-layer');
 const touchControls = document.getElementById('touch-controls');
@@ -111,6 +122,46 @@ const stageGrid = document.getElementById('stage-grid');
 const announcerBanner = document.getElementById('announcer-banner');
 const announcerText = document.getElementById('announcer-text');
 const announcerSub = document.getElementById('announcer-sub');
+
+function togglePause(forcePause) {
+  if (gamePhase === 'select' || gamePhase === 'end' || gamePhase === 'ko') return;
+  const shouldPause = forcePause !== undefined ? forcePause : gamePhase !== 'paused';
+  if (shouldPause) {
+    prevPhaseBeforePause = gamePhase;
+    gamePhase = 'paused';
+    pauseScreen.classList.remove('hidden');
+  } else {
+    gamePhase = prevPhaseBeforePause;
+    pauseScreen.classList.add('hidden');
+  }
+}
+
+function goToSelectScreen() {
+  gamePhase = 'select';
+  pauseScreen.classList.add('hidden');
+  endScreen.classList.add('hidden');
+  hudLayer.classList.add('hidden');
+  touchControls.classList.add('hidden');
+  announcerBanner.classList.add('hidden');
+  selectScreen.classList.remove('hidden');
+}
+
+function exitGame() {
+  goToSelectScreen();
+  // 清空目前選角，回到剛進入遊戲的乾淨首頁狀態
+  selectedCharId = null;
+  document.querySelectorAll('.char-card').forEach(c => c.classList.remove('selected'));
+  btnStart.disabled = true;
+}
+
+document.getElementById('btn-pause').addEventListener('click', () => togglePause(true));
+document.getElementById('btn-hud-reselect').addEventListener('click', goToSelectScreen);
+document.getElementById('btn-exit').addEventListener('click', exitGame);
+document.getElementById('btn-resume').addEventListener('click', () => togglePause(false));
+document.getElementById('btn-pause-reselect').addEventListener('click', goToSelectScreen);
+document.getElementById('btn-pause-exit').addEventListener('click', exitGame);
+document.getElementById('btn-reselect').addEventListener('click', goToSelectScreen);
+document.getElementById('btn-end-exit').addEventListener('click', exitGame);
 
 function buildCharSelect() {
   charGrid.innerHTML = '';
@@ -167,7 +218,7 @@ function showAnnounce(main, sub = '', duration = 1.2) {
 function createFighter(def, x, facing, isCpu) {
   return {
     def, isCpu, x, y: GROUND_Y, vx: 0, vy: 0, facing,
-    hp: def.maxHp, maxHp: def.maxHp, sp: 25,
+    hp: def.maxHp, maxHp: def.maxHp, sp: 30,
     state: 'idle', stateTimer: 0, hitDone: false, flashTimer: 0,
     aiTimer: 0.4, aiAction: 'approach'
   };
@@ -186,6 +237,7 @@ function startMatch() {
   document.getElementById('p2-name').textContent = `${p2Def.name} ${p2Def.emoji}`;
 
   selectScreen.classList.add('hidden');
+  pauseScreen.classList.add('hidden');
   endScreen.classList.add('hidden');
   hudLayer.classList.remove('hidden');
   if ('ontouchstart' in window || window.innerWidth < 900) touchControls.classList.remove('hidden');
@@ -206,19 +258,23 @@ function startRound() {
 
 btnStart.addEventListener('click', () => { SoundFX.init(); startMatch(); });
 document.getElementById('btn-rematch').addEventListener('click', () => { SoundFX.init(); startMatch(); });
-document.getElementById('btn-reselect').addEventListener('click', () => {
-  endScreen.classList.add('hidden');
-  hudLayer.classList.add('hidden');
-  touchControls.classList.add('hidden');
-  selectScreen.classList.remove('hidden');
-  gamePhase = 'select';
-});
 
-function spawnSpark(x, y, color, count = 10) {
+function spawnSpark(x, y, color, count = 10, shape = 'circle') {
   for (let i = 0; i < count; i++) {
     const a = Math.random() * Math.PI * 2;
     const spd = 120 + Math.random() * 280;
-    particles.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 60, life: 0.35 + Math.random() * 0.15, maxLife: 0.5, size: 5 + Math.random() * 6, color });
+    particles.push({
+      shape,
+      x, y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd - 60,
+      life: 0.35 + Math.random() * 0.2,
+      maxLife: 0.55,
+      size: 6 + Math.random() * 6,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 8,
+      color
+    });
   }
 }
 
@@ -240,7 +296,7 @@ function applyDamage(attacker, defender, dmg, kb, isHeavy) {
     attacker.sp = Math.min(100, attacker.sp + 6);
     defender.sp = Math.min(100, defender.sp + 8);
     SoundFX.block();
-    spawnSpark(defender.x - defender.facing * 24, defender.y - 75, '#fff', 6);
+    spawnSpark(defender.x - defender.facing * 24, defender.y - 75, '#fff', 6, 'circle');
     spawnFloatText(defender.x, defender.y - defender.def.height - 15, '防禦!', '#7ce8ff');
   } else {
     defender.hp = Math.max(0, defender.hp - dmg);
@@ -252,7 +308,8 @@ function applyDamage(attacker, defender, dmg, kb, isHeavy) {
     hitstopTimer = isHeavy ? 0.065 : 0.035;
     shakePower = isHeavy ? 10 : 5; shakeTimer = 0.14;
     if (isHeavy) SoundFX.heavyHit(); else SoundFX.hit();
-    spawnSpark(defender.x, defender.y - 70, attacker.def.accent, isHeavy ? 16 : 9);
+    const shape = attacker.def.fxStyle === 'sakura' ? 'petal' : (attacker.def.fxStyle === 'star' ? 'star' : (attacker.def.fxStyle === 'electric' ? 'bolt' : 'circle'));
+    spawnSpark(defender.x, defender.y - 70, attacker.def.accent, isHeavy ? 16 : 9, shape);
     spawnFloatText(defender.x, defender.y - defender.def.height - 18, `-${dmg}`, isHeavy ? '#ffe066' : '#ff8a80');
   }
 
@@ -271,12 +328,16 @@ function performAttack(f, type) {
     f.state = 'light'; f.stateTimer = 0.25; f.vx = f.facing * 90; SoundFX.swing();
   } else if (type === 'heavy') {
     f.state = 'heavy'; f.stateTimer = 0.38; SoundFX.special(f.def.heavySfx);
-    if (f.def.heavyType === 'dash') f.vx = f.facing * 480;
+    if (f.def.heavyType === 'dash') {
+      f.vx = f.facing * 520;
+      spawnSpark(f.x, f.y - 70, '#ff80ab', 10, 'petal');
+    }
   } else if (type === 'super' && f.sp >= 50) {
-    f.sp -= 50; f.state = 'super'; f.stateTimer = 0.52; f.vx = f.facing * 320;
+    f.sp -= 50; f.state = 'super'; f.stateTimer = 0.56; f.vx = f.facing * 320;
     SoundFX.superMove(f.def.heavySfx);
     showAnnounce(f.def.superName, `${f.def.name} 超必殺`, 0.9);
-    spawnSpark(f.x, f.y - 80, f.def.accent, 22);
+    const shape = f.def.fxStyle === 'sakura' ? 'petal' : (f.def.fxStyle === 'star' ? 'star' : (f.def.fxStyle === 'electric' ? 'bolt' : 'circle'));
+    spawnSpark(f.x, f.y - 80, f.def.accent, 26, shape);
   }
 }
 
@@ -334,17 +395,28 @@ function updateFighter(f, other, dt) {
     if (f.state === 'heavy' && !f.hitDone && f.stateTimer < 0.24) {
       f.hitDone = true;
       if (f.def.heavyType === 'projectile') {
-        projectiles.push({ owner: f, x: f.x + f.facing * 45, y: f.y - 78, vx: f.facing * f.def.projSpeed, dmg: f.def.heavyDmg, color: f.def.projColor, radius: 16 });
+        if (f.def.id === 'huopao') {
+          // 火炮：三發扇形煙火彈
+          [-110, 0, 110].forEach(vy => {
+            projectiles.push({ owner: f, kind: 'firework', x: f.x + f.facing * 52, y: f.y - 82, vx: f.facing * f.def.projSpeed, vy, dmg: Math.round(f.def.heavyDmg * 0.55), color: '#ff7043', radius: 13 });
+          });
+        } else if (f.def.id === 'dede') {
+          // 得得：彈弓金星反彈彈
+          projectiles.push({ owner: f, kind: 'star', x: f.x + f.facing * 44, y: f.y - 72, vx: f.facing * f.def.projSpeed, vy: -90, dmg: f.def.heavyDmg, color: '#ffca28', radius: 15, bounce: true });
+        } else if (f.def.id === 'afan') {
+          // 阿飯：電磁力場電球
+          projectiles.push({ owner: f, kind: 'orb', x: f.x + f.facing * 48, y: f.y - 78, vx: f.facing * f.def.projSpeed, vy: 0, dmg: f.def.heavyDmg, color: '#00e5ff', radius: 19 });
+        }
       } else {
         const dx = (other.x - f.x) * f.facing;
-        if (dx > -15 && dx < 145 && Math.abs(other.y - f.y) < 120) applyDamage(f, other, f.def.heavyDmg, 280, true);
+        if (dx > -15 && dx < 165 && Math.abs(other.y - f.y) < 120) applyDamage(f, other, f.def.heavyDmg, 280, true);
       }
     }
-    if (f.state === 'super' && !f.hitDone && f.stateTimer < 0.32) {
+    if (f.state === 'super' && !f.hitDone && f.stateTimer < 0.34) {
       f.hitDone = true;
       const dx = (other.x - f.x) * f.facing;
       if (dx > -40 && dx < 280) applyDamage(f, other, f.def.superDmg, 420, true);
-      else projectiles.push({ owner: f, x: f.x + f.facing * 50, y: f.y - 80, vx: f.facing * 720, dmg: f.def.superDmg, color: f.def.accent, radius: 28 });
+      else projectiles.push({ owner: f, kind: f.def.fxStyle, x: f.x + f.facing * 52, y: f.y - 84, vx: f.facing * 720, vy: 0, dmg: f.def.superDmg, color: f.def.accent, radius: 30 });
     }
     if (f.stateTimer <= 0 && f.state !== 'ko') { f.state = 'idle'; f.vx = 0; }
   }
@@ -357,6 +429,7 @@ function updateFighter(f, other, dt) {
 }
 
 function update(dt) {
+  if (gamePhase === 'paused') return;
   time += dt;
   if (shakeTimer > 0) shakeTimer -= dt;
   if (hitstopTimer > 0) { hitstopTimer -= dt; return; }
@@ -400,18 +473,24 @@ function update(dt) {
 
   projectiles.forEach(pr => {
     pr.x += pr.vx * dt;
+    pr.y += (pr.vy || 0) * dt;
+    if (pr.bounce) {
+      pr.vy += 460 * dt;
+      if (pr.y > GROUND_Y - pr.radius) { pr.y = GROUND_Y - pr.radius; pr.vy = -Math.abs(pr.vy) * 0.82; }
+    }
     const target = pr.owner === p1 ? p2 : p1;
     if (Math.abs(pr.x - target.x) < target.def.width * 0.55 && Math.abs(pr.y - (target.y - 70)) < 75 && gamePhase === 'fight') {
       applyDamage(pr.owner, target, pr.dmg, 240, pr.radius > 20);
       pr.dead = true;
     }
-    if (pr.x < 0 || pr.x > VIEW_W) pr.dead = true;
+    if (pr.x < 0 || pr.x > VIEW_W || pr.y < 0) pr.dead = true;
   });
   projectiles = projectiles.filter(p => !p.dead);
 
   particles.forEach(pt => {
     pt.life -= dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
-    if (pt.type !== 'text') pt.vy += 400 * dt;
+    if (pt.rot !== undefined) pt.rot += (pt.vrot || 0) * dt;
+    if (pt.type !== 'text') pt.vy += 320 * dt;
   });
   particles = particles.filter(pt => pt.life > 0);
 
@@ -453,6 +532,52 @@ function drawArena() {
   ctx.beginPath(); ctx.moveTo(0, 490); ctx.lineTo(VIEW_W, 490); ctx.stroke();
 }
 
+function drawSignatureFX(f) {
+  const style = f.def.fxStyle;
+  const isSuper = f.state === 'super';
+  ctx.save();
+  ctx.lineCap = 'round';
+  if (style === 'fire') {
+    // 火炮：烈焰衝擊波與火星光環
+    ctx.strokeStyle = isSuper ? '#ff3d00' : '#ff9100';
+    ctx.lineWidth = isSuper ? 18 : 10;
+    ctx.beginPath(); ctx.arc(46, -80, isSuper ? 120 : 72, -1.0, 0.9); ctx.stroke();
+    ctx.strokeStyle = '#ffea00';
+    ctx.lineWidth = isSuper ? 8 : 4;
+    ctx.beginPath(); ctx.arc(54, -80, isSuper ? 95 : 58, -0.7, 0.7); ctx.stroke();
+  } else if (style === 'sakura') {
+    // 阿佩：雙層粉藍幻影彩帶旋風
+    ctx.strokeStyle = '#ff80ab';
+    ctx.lineWidth = isSuper ? 12 : 7;
+    ctx.beginPath(); ctx.ellipse(26, -78, isSuper ? 125 : 75, isSuper ? 55 : 32, -0.25, time * 12, time * 12 + Math.PI * 1.4); ctx.stroke();
+    ctx.strokeStyle = '#80d8ff';
+    ctx.lineWidth = isSuper ? 8 : 5;
+    ctx.beginPath(); ctx.ellipse(26, -86, isSuper ? 110 : 64, isSuper ? 44 : 24, 0.25, -time * 14, -time * 14 + Math.PI * 1.3); ctx.stroke();
+  } else if (style === 'star') {
+    // 得得：滑板金色速度弧光
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = isSuper ? 14 : 8;
+    ctx.beginPath(); ctx.arc(38, -60, isSuper ? 102 : 66, -1.3, 0.6); ctx.stroke();
+    ctx.strokeStyle = '#fff59d';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(-20, -45); ctx.lineTo(isSuper ? 130 : 90, -45); ctx.stroke();
+  } else if (style === 'electric') {
+    // 阿飯：科技雷射光束與鋸齒電弧
+    ctx.strokeStyle = '#00e5ff';
+    ctx.lineWidth = isSuper ? 12 : 6;
+    ctx.beginPath();
+    ctx.moveTo(30, -90);
+    for (let i = 1; i <= 6; i++) {
+      ctx.lineTo(30 + i * (isSuper ? 32 : 20), -90 + (Math.random() - 0.5) * (isSuper ? 46 : 22));
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#e0f7fa';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawFighter(f) {
   ctx.save();
   const sScale = Math.max(0.5, 1 - (GROUND_Y - f.y) / 380);
@@ -470,7 +595,7 @@ function drawFighter(f) {
   const sheet = CHAR_SHEETS[f.def.id];
   if (sheet) {
     if (f.flashTimer > 0) ctx.filter = 'brightness(1.8)';
-    drawFighterSheet(sheet, f.state, f.def.drawHeight || 175);
+    drawFighterSheet(sheet, f.def, f.state);
     ctx.filter = 'none';
   } else {
     const w = f.def.width, h = f.def.height;
@@ -483,14 +608,36 @@ function drawFighter(f) {
     ctx.font = `${Math.round(w * 0.48)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(f.def.emoji, 0, -h * 1.15);
   }
 
-  if (f.state === 'light' || f.state === 'heavy' || f.state === 'super') {
-    ctx.strokeStyle = f.state === 'super' ? f.def.accent : '#ffe066';
-    ctx.lineWidth = f.state === 'super' ? 14 : 8; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(f.def.width * 0.5, -f.def.height * 0.48, f.state === 'super' ? 105 : 68, -1.1, 0.7); ctx.stroke();
-  }
+  if (f.state === 'light' || f.state === 'heavy' || f.state === 'super') drawSignatureFX(f);
   if (f.state === 'block') {
     ctx.strokeStyle = '#7ce8ff'; ctx.lineWidth = 5;
     ctx.beginPath(); ctx.arc(f.def.width * 0.35, -f.def.height * 0.5, 58, -1.2, 1.2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawProjectile(pr) {
+  ctx.save();
+  ctx.translate(pr.x, pr.y);
+  if (pr.kind === 'star') {
+    ctx.rotate(time * 12);
+    ctx.fillStyle = '#ffe066'; ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? pr.radius : pr.radius * 0.45;
+      const a = (i * Math.PI) / 5;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (pr.kind === 'orb' || pr.kind === 'electric') {
+    ctx.fillStyle = '#00e5ff'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, pr.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#00b8d4'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, 0, pr.radius + 9, 6, time * 10, 0, Math.PI * 2); ctx.stroke();
+  } else {
+    ctx.fillStyle = pr.color; ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, pr.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
   ctx.restore();
 }
@@ -504,15 +651,18 @@ function render() {
   drawArena();
   if (p1) drawFighter(p1);
   if (p2) drawFighter(p2);
-  projectiles.forEach(pr => {
-    ctx.save(); ctx.fillStyle = pr.color; ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
-  });
+  projectiles.forEach(drawProjectile);
   particles.forEach(pt => {
     ctx.save(); ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
     if (pt.type === 'text') {
       ctx.font = '900 28px "Noto Sans TC"'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#4a3525';
       ctx.strokeText(pt.text, pt.x, pt.y); ctx.fillStyle = pt.color; ctx.fillText(pt.text, pt.x, pt.y);
+    } else if (pt.shape === 'petal') {
+      ctx.translate(pt.x, pt.y); ctx.rotate(pt.rot || 0);
+      ctx.fillStyle = pt.color; ctx.beginPath(); ctx.ellipse(0, 0, pt.size, pt.size * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (pt.shape === 'star') {
+      ctx.translate(pt.x, pt.y); ctx.rotate(pt.rot || 0);
+      ctx.fillStyle = pt.color; ctx.fillRect(-pt.size * 0.5, -pt.size * 0.5, pt.size, pt.size);
     } else {
       ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
     }

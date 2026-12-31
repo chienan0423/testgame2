@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>家庭大亂鬥：1v1 格鬥賽 v2</title>
+  <title>家庭大亂鬥：1v1 格鬥賽 v3</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
@@ -13,8 +13,10 @@
   <div id="game-wrapper">
     <canvas id="gameCanvas"></canvas>
 
+    <!-- 戰鬥 HUD -->
     <div id="hud-layer" class="hidden">
       <div class="hud-top">
+        <!-- P1 狀態 -->
         <div class="fighter-hud left">
           <div class="hud-name-row">
             <span id="p1-name" class="fighter-name">火炮</span>
@@ -30,11 +32,13 @@
           <div class="hud-sp-label">SP <span id="p1-sp-text">0%</span></div>
         </div>
 
+        <!-- 中央計時與回合 -->
         <div class="hud-center">
           <div id="round-label">ROUND 1</div>
           <div id="timer-box">99</div>
         </div>
 
+        <!-- CPU 狀態 -->
         <div class="fighter-hud right">
           <div class="hud-name-row">
             <span id="p2-rounds" class="round-dots"></span>
@@ -51,20 +55,31 @@
         </div>
       </div>
 
+      <!-- 右上角功能鍵：暫停 / 重新選角 / 離開 -->
+      <div class="hud-actions">
+        <button id="btn-pause" class="hud-fn-btn" title="暫停遊戲 (Esc)">⏸ 暫停</button>
+        <button id="btn-hud-reselect" class="hud-fn-btn" title="重新選角">🔄 重新選角</button>
+        <button id="btn-exit" class="hud-fn-btn exit-btn" title="離開回首頁">🚪 離開</button>
+      </div>
+
+      <!-- 中央公告 -->
       <div id="announcer-banner" class="hidden">
         <div id="announcer-text">FIGHT!</div>
         <div id="announcer-sub"></div>
       </div>
 
+      <!-- 底部簡易操作提示 -->
       <div class="controls-bar">
-        <span><strong>移動：</strong>A / D（往後拉防禦）</span>
+        <span><strong>移動：</strong>A / D（後拉防禦）</span>
         <span><strong>跳躍：</strong>W</span>
         <span><strong>輕擊：</strong>J</span>
         <span><strong>重擊：</strong>K</span>
         <span><strong>超必殺（SP≥50%）：</strong>L</span>
+        <span><strong>暫停：</strong>Esc</span>
       </div>
     </div>
 
+    <!-- 手機/平板虛擬按鍵 -->
     <div id="touch-controls" class="hidden">
       <div class="touch-dpad">
         <button data-key="ArrowLeft" class="touch-btn">◀</button>
@@ -78,9 +93,10 @@
       </div>
     </div>
 
+    <!-- 角色與場地選擇畫面 -->
     <div id="select-screen" class="overlay">
       <div class="parchment-panel select-panel">
-        <div class="badge">1v1 手繪格鬥賽・三戰兩勝・v2 音效與場地版</div>
+        <div class="badge">1v1 手繪格鬥賽・三戰兩勝・v3 花式招式與功能鍵版</div>
         <h1>家庭大亂鬥</h1>
         <p class="subtitle">選擇參戰角色與對戰場地，電腦將隨機從其他三位挑選對手！</p>
 
@@ -95,6 +111,20 @@
       </div>
     </div>
 
+    <!-- 暫停選單 -->
+    <div id="pause-screen" class="overlay hidden">
+      <div class="parchment-panel pause-panel">
+        <h2>⏸ 遊戲暫停</h2>
+        <p class="subtitle">休息一下，隨時繼續對戰或切換角色</p>
+        <div class="pause-buttons">
+          <button id="btn-resume" class="wood-btn">▶ 繼續遊戲</button>
+          <button id="btn-pause-reselect" class="wood-btn secondary-btn">🔄 重新選角</button>
+          <button id="btn-pause-exit" class="wood-btn danger-btn">🚪 離開遊戲</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 結算畫面 -->
     <div id="end-screen" class="overlay hidden">
       <div class="parchment-panel end-panel">
         <h2 id="end-title">K.O. 你贏了！</h2>
@@ -102,6 +132,7 @@
         <div class="end-buttons">
           <button id="btn-rematch" class="wood-btn">再戰一場</button>
           <button id="btn-reselect" class="wood-btn secondary-btn">重新選角</button>
+          <button id="btn-end-exit" class="wood-btn danger-btn">離開</button>
         </div>
       </div>
     </div>
